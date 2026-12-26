@@ -25,6 +25,37 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--t)}
 nav{display:flex;flex-wrap:wrap;gap:8px}nav button{flex:1}nav .on{background:var(--i);color:var(--c)}
 progress{width:100%;accent-color:var(--t)}
 li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:2px dashed var(--i)}ol{padding:0;margin:0}
+/* ساعة بومودورو Flip Clock سوداء بصفحات متقلبة */
+/* تنسيق ساعة Flip Clock في الوضع العادي وملء الشاشة */
+#pomodoro #clock-display{direction:ltr;display:flex;align-items:center;justify-content:center;gap:5px;font-size:2.8rem;line-height:1;margin:16px 0;font-family:Arial,sans-serif;font-weight:800;font-variant-numeric:tabular-nums}
+#pomodoro .flip-digit{position:relative;display:inline-block;flex:0 0 .66em;width:.66em;height:1.12em;perspective:700px;background:#171b22;border-radius:.09em;box-shadow:0 5px 14px #0005;overflow:hidden;color:#f7f7f7}
+#pomodoro .flip-digit:before{content:"";position:absolute;z-index:3;left:0;right:0;top:50%;height:2px;background:#050608;box-shadow:0 1px 2px #ffffff24}
+#pomodoro .flip-digit .digit-top,#pomodoro .flip-digit .digit-bottom{position:absolute;left:0;width:100%;height:50%;display:flex;justify-content:center;overflow:hidden;font-size:1em;line-height:1.12em;background:linear-gradient(#242a34,#191e26)}
+#pomodoro .flip-digit .digit-top{top:0;align-items:flex-start;border-bottom:1px solid #080a0e}
+#pomodoro .flip-digit .digit-bottom{bottom:0;align-items:flex-end;background:linear-gradient(#151920,#202630)}
+#pomodoro .flip-digit .flip-leaf{position:absolute;z-index:4;left:0;top:0;width:100%;height:50%;transform-origin:bottom;backface-visibility:hidden;overflow:hidden;background:linear-gradient(#2b313b,#171b22);display:flex;justify-content:center;align-items:flex-start;font-size:1em;line-height:1.12em}
+#pomodoro .flip-digit.flipping .flip-leaf{animation:paperFlip .42s cubic-bezier(.37,.01,.63,1) forwards}
+#pomodoro .clock-colon{color:#e5e7eb;transform:translateY(-.04em)}
+#pomodoro.timer-expanded{position:fixed;inset:0;z-index:99999;width:100vw;height:100vh;height:100dvh;max-width:none;margin:0;border:0;border-radius:0;padding:max(18px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(12px,3vh,26px);overflow:hidden;background:#080a0e;color:#f8f8f8;box-shadow:none}
+/* وضع التركيز: إظهار العداد وأزرار التحكم فقط */
+#pomodoro.timer-expanded>h2,#pomodoro.timer-expanded>p,#pomodoro.timer-expanded>.pomodoro-settings,#pomodoro.timer-expanded>#clock-notice{display:none!important}
+#pomodoro.timer-expanded>#clock-display{flex:none}
+#pomodoro.timer-expanded>.row{flex:none;margin:0}
+#pomodoro.timer-expanded h2{color:#fff;text-align:center;font-size:clamp(1.5rem,4vw,2.6rem);letter-spacing:1px}
+#pomodoro.timer-expanded>p{color:#aeb7c5;font-size:clamp(1rem,2.5vw,1.3rem)}
+#pomodoro.timer-expanded #clock-display{gap:clamp(5px,1.5vw,14px);font-size:clamp(4rem,17vw,11rem);margin:0;max-width:100%;}
+@keyframes paperFlip{0%{transform:rotateX(0)}100%{transform:rotateX(-180deg)}}
+#pomodoro.timer-expanded .clock-colon{color:#e5e7eb;transform:translateY(-.04em)}
+#pomodoro.timer-expanded .row{justify-content:center;flex-wrap:wrap;gap:12px}
+#pomodoro.timer-expanded .row button{min-width:110px;font-size:1.2rem;padding:12px 18px;background:#202630;color:#fff;border:1px solid #46505e;border-radius:12px}
+#pomodoro.timer-expanded .row button:first-child{background:#e8edf5;color:#10141b;border-color:#e8edf5}
+#pomodoro.timer-expanded #clock-notice{text-align:center;font-size:1rem;margin:8px 0;color:#aeb7c5}
+#pomodoro.timer-expanded .pomodoro-settings{max-width:520px;width:100%;align-self:center;background:#151a22;border:1px solid #394352;color:#fff}
+#pomodoro.timer-expanded .pomodoro-settings input,#pomodoro.timer-expanded .pomodoro-settings button{background:#202630;color:#fff;border-color:#566171}
+#pomodoro.timer-expanded .pomodoro-settings button{width:100%;margin-top:8px}
+#pomodoro.timer-expanded .expand-btn{position:absolute;top:max(14px,env(safe-area-inset-top));left:16px;z-index:2;background:#202630;color:#fff;border-color:#566171}
+@media(max-width:520px){#pomodoro #clock-display{font-size:2.4rem;gap:4px}#pomodoro.timer-expanded #clock-display{font-size:clamp(3.2rem,18vw,6rem);gap:5px}#pomodoro.timer-expanded{padding-left:10px;padding-right:10px}}
+@media(max-height:420px){#pomodoro.timer-expanded #clock-display{font-size:clamp(2.8rem,16vh,5.5rem)}#pomodoro.timer-expanded .row button{font-size:1rem;padding:7px 12px;min-width:90px}}
 </style>
 </head>
 <body>
@@ -246,8 +277,20 @@ const toolData=()=>{
   t.sessions=Number(t.sessions)||0;t.taskXp=Number(t.taskXp)||0;
   return t;
 };
-let clockState={mode:'focus',focus:25,rest:5,remaining:1500,deadline:0,running:false};
+let clockState={mode:'focus',focus:50,rest:10,remaining:3000,deadline:0,running:false};
 const clockText=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+function updateFlipClock(display,value){
+  if(display.dataset.time===value)return;
+  const old=display.dataset.time||value;
+  const chars=value.split('');
+  display.innerHTML=chars.map((ch,i)=>{
+    if(ch===':')return '<span class="clock-colon">:</span>';
+    const previous=old[i]&&old[i]!==':'?old[i]:ch;
+    const changed=previous!==ch;
+    return `<span class="flip-digit${changed?' flipping':''}"><span class="digit-top">${ch}</span><span class="digit-bottom">${ch}</span>${changed?`<span class="flip-leaf">${previous}</span>`:''}</span>`;
+  }).join('');
+  display.dataset.time=value;
+}
 function resetClock(mode=clockState.mode){
   clockState.mode=mode;clockState.running=false;clockState.deadline=0;clockState.notice='';
   clockState.remaining=60*(mode==='focus'?clockState.focus:clockState.rest);
@@ -260,11 +303,16 @@ function tickClock(){
     if(wasFocus&&me){toolData().sessions++;save()}
     resetClock(wasFocus?'rest':'focus');clockState.notice=wasFocus?'خلصت جلسة المذاكرة! خد استراحة.':'الاستراحة خلصت. جاهز لجلسة جديدة؟';
     const notice=$('clock-notice');if(notice)notice.textContent=wasFocus?'خلصت جلسة المذاكرة! خد استراحة.':'الاستراحة خلصت. جاهز لجلسة جديدة؟';
-    if(tab==='tools'&&me)draw();
+    const startBtn=$('pomodoro')?.querySelector('.row button:first-child');
+    if(startBtn)startBtn.textContent='ابدأ';
+    const modeLabel=$('pomodoro')?.querySelector('.clock-mode-label');
+    if(modeLabel)modeLabel.textContent=clockState.mode==='focus'?'وقت المذاكرة':'وقت الاستراحة';
   }
-  const display=$('clock-display');if(display)display.textContent=clockText(clockState.remaining);
+  const display=$('clock-display');if(display)updateFlipClock(display,clockText(clockState.remaining));
 }
 setInterval(tickClock,250);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const expanded=$('pomodoro');if(expanded)expanded.classList.remove('timer-expanded')}});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){const expanded=$('pomodoro');if(expanded)expanded.classList.remove('timer-expanded');const btn=expanded?.querySelector('.expand-btn');if(btn)btn.textContent='⛶ تكبير الشاشة'}});
 function examDays(date){
   const parts=date.split('-').map(Number);
   if(parts.length!==3||parts.some(v=>!Number.isFinite(v)))return null;
@@ -275,23 +323,36 @@ function toolsPage(){
   const t=toolData(),c=clockState;
   const box=(title,...children)=>el('section',{className:'box'},el('h2',{textContent:title}),...children);
   const timer=box('مؤقت المذاكرة والاستراحة',
-    el('p',{textContent:c.mode==='focus'?'وقت المذاكرة':'وقت الاستراحة'}),
+    el('button',{className:'expand-btn',textContent:'⛶ تكبير الشاشة',onclick:async e=>{
+      const expanded=!timer.classList.contains('timer-expanded');
+      timer.classList.toggle('timer-expanded',expanded);
+      e.currentTarget.textContent=expanded?'✕ تصغير':'⛶ تكبير الشاشة';
+      if(expanded&&timer.requestFullscreen){try{await timer.requestFullscreen()}catch(_){}}
+      else if(!expanded&&document.fullscreenElement){try{await document.exitFullscreen()}catch(_){}}
+    }}),
+    el('p',{className:'clock-mode-label',textContent:c.mode==='focus'?'وقت المذاكرة':'وقت الاستراحة',style:'text-align:center'}),
+    el('p',{className:'ahmed-clock-tip',textContent:'نصيحة من أحمد: خلي البومودورو 50 دقيقة مذاكرة و10 دقائق استراحة، وابعد عن المشتتات وقت المذاكرة.',style:'text-align:center;background:#fff7e8;color:#55432b;padding:10px 14px;border-radius:12px;font-size:.95rem'}),
     el('h1',{id:'clock-display',dir:'ltr',textContent:clockText(c.remaining),style:'text-align:center'}),
     el('div',{className:'row'},
       el('button',{textContent:c.running?'إيقاف مؤقت':'ابدأ',onclick:()=>{
-        if(c.running){tickClock();c.running=false}else{c.deadline=Date.now()+c.remaining*1000;c.running=true}draw()
+        if(c.running){tickClock();c.running=false}else{c.deadline=Date.now()+c.remaining*1000;c.running=true}
+      const startBtn=$('pomodoro')?.querySelector('.row button:first-child');
+      if(startBtn)startBtn.textContent=c.running?'إيقاف مؤقت':'ابدأ';
       }}),
-      el('button',{textContent:'إعادة',onclick:()=>{resetClock();draw()}}),
-      el('button',{textContent:c.mode==='focus'?'استراحة':'مذاكرة',onclick:()=>{resetClock(c.mode==='focus'?'rest':'focus');draw()}})),
+      el('button',{textContent:'إعادة',onclick:()=>{resetClock();updateFlipClock($('clock-display'),clockText(c.remaining));const b=$('pomodoro')?.querySelector('.row button:first-child');if(b)b.textContent='ابدأ';const n=$('clock-notice');if(n)n.textContent='كل جلسة مذاكرة مكتملة تضيف 5 نقاط.'}}),
+      el('button',{textContent:c.mode==='focus'?'استراحة':'مذاكرة',onclick:()=>{resetClock(c.mode==='focus'?'rest':'focus');updateFlipClock($('clock-display'),clockText(c.remaining));const b=$('pomodoro')?.querySelector('.row button:first-child');if(b)b.textContent='ابدأ';const label=$('pomodoro')?.querySelector('.clock-mode-label');if(label)label.textContent=c.mode==='focus'?'وقت المذاكرة':'وقت الاستراحة';}})),
     el('small',{id:'clock-notice',textContent:c.notice||'كل جلسة مذاكرة مكتملة تضيف 5 نقاط.'}));
+  timer.id='pomodoro';
+  updateFlipClock(timer.querySelector('#clock-display'),clockText(c.remaining));
   const focus=el('input',{type:'number',min:1,max:180,value:c.focus,ariaLabel:'دقائق المذاكرة'});
   const rest=el('input',{type:'number',min:1,max:60,value:c.rest,ariaLabel:'دقائق الاستراحة'});
-  timer.append(el('small',{textContent:'مدة المذاكرة بالدقائق'}),focus,el('small',{textContent:'مدة الاستراحة بالدقائق'}),rest,
+  const settings=el('div',{className:'pomodoro-settings'},el('small',{textContent:'مدة المذاكرة بالدقائق'}),focus,el('small',{textContent:'مدة الاستراحة بالدقائق'}),rest,
     el('button',{textContent:'احفظ المدة',onclick:()=>{
       if(!focus.reportValidity()||!rest.reportValidity())return;
       c.focus=Math.min(180,Math.max(1,Math.floor(+focus.value||25)));
-      c.rest=Math.min(60,Math.max(1,Math.floor(+rest.value||5)));resetClock();draw()
+      c.rest=Math.min(60,Math.max(1,Math.floor(+rest.value||5)));resetClock();updateFlipClock($('clock-display'),clockText(c.remaining));const b=$('pomodoro')?.querySelector('.row button:first-child');if(b)b.textContent='ابدأ';
     }}));
+  timer.append(settings);
   const key=dateKey();if(!Array.isArray(t.tasks[key]))t.tasks[key]=[];
   const tasks=t.tasks[key],entry=el('input',{placeholder:'مهمة جديدة لليوم',maxLength:100});
   const add=()=>{const text=entry.value.trim();if(!text)return;tasks.push({text,done:false,rewarded:false});save();draw()};
