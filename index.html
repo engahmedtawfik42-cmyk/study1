@@ -153,11 +153,9 @@ small{color:var(--muted)}
 </header>
 <div id="app">بنحمّل…</div>
 </main>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
 <script>
+function startApp() {
+
 const firebaseConfig = {
   apiKey: "AIzaSyAdXljzPHFiFt26-PdUGi7lU8uReFUAcbs",
   authDomain: "stud-2bd46.firebaseapp.com",
@@ -541,7 +539,8 @@ function formatFunctionError(e) {
   if (code === 'resource-exhausted') return 'تم تجاوز حد الطلبات المسموح حاليًا، جرّب بعد شوية.';
   if (code === 'deadline-exceeded') return 'توليد الملخص أخد وقت أطول من المسموح، جرّب درس أقصر أو أعد المحاولة.';
   if (code === 'failed-precondition') return 'إعدادات السيرفر أو مفتاح الـ AI ناقصة: ' + (detail || 'راجع متغيرات البيئة في Firebase Functions.');
-  if (code === 'internal') return 'خطأ داخلي في دالة summarizeLesson على السيرفر' + (detail && detail.toLowerCase() !== 'internal' ? ' (' + detail + ')' : ' — راجع Functions Logs وAPI Key.');
+  if (code === 'internal') return 'تعذر تنفيذ دالة التلخيص في Firebase. تحقق من نشر الدالة وسجلات تشغيلها.';
+  if (code === 'unavailable') return 'خدمة التلخيص غير متاحة حاليًا. حاول مجددًا لاحقًا.';
   return 'مقدرتش أجهز الملخص' + (code ? ' [' + code + ']' : '') + ': ' + (detail || 'حاول تاني بعد شوية.');
 }
 
@@ -574,19 +573,20 @@ function studyBuddy() {
     if (lessonSummaryBusy) return;
     lessonSummaryBusy = true; lessonSummaryError = ''; lessonSummary = ''; draw();
     try {
-      if (!auth?.currentUser) throw { code: 'functions/unauthenticated', message: 'سجّل الدخول الأول عشان تستخدم مساعد المذاكرة.' };
-      const callable = firebase.app().functions('europe-west1').httpsCallable('summarizeLesson');
-      const response = await callable({ grade: g, subject: s, lesson: l });
-      const payload = response && typeof response.data === 'object' ? response.data : {};
-      const text = String(payload.summary ?? payload.text ?? '').trim();
+        if (!auth?.currentUser || !window.firebase?.functions) {
+          throw new Error('سجّل الدخول وتأكد من اتصال Firebase.');
+        }
+        const summarize = firebase.app().functions('europe-west1').httpsCallable('summarizeLesson', { timeout: 60000 });
+        const response = await summarize({ grade: g, subject: s, lesson: l });
+        const text = String(response.data?.summary || '').trim();
       if (!text) throw { code: 'functions/internal', message: 'السيرفر رجّع رد فاضي بدون ملخص.' };
       lessonSummary = text;
       lessonSummaryMeta = { grade: g, subject: s, lesson: l };
       me.lastAiStudy = { grade: g, subject: s, lesson: l, at: Date.now() }; save();
       lessonSummaryError = '';
-    } catch (e) {
-      console.error('summarizeLesson error:', e);
-      lessonSummaryError = formatFunctionError(e);
+      } catch (e) {
+        lessonSummaryError = e?.code ? formatFunctionError(e) :
+          (e?.message || 'تعذر توليد الملخص. حاول مجددًا.');
     } finally { lessonSummaryBusy = false; draw(); }
   };
   return el('section', { className: 'box ai-study-card' },
@@ -863,7 +863,7 @@ function draw() {
   const t = (k, n) => el('button', { textContent: n, className: tab === k ? 'on' : '', onclick: () => { tab = k; draw(); } });
   const avatar = me.profilePhoto ? el('img', { src: me.profilePhoto, alt: 'الصورة الشخصية', style: 'width:48px;height:48px;object-fit:cover;border-radius:50%;border:2px solid var(--i)' }) : el('span', { textContent: '👤', style: 'font-size:2rem' });
   a.append(el('div', { className: 'box' },
-    el('div', { className: 'row' }, avatar, el('div', { style: 'flex:1' }, el('h2', { textContent: `أهلا ${me.name}، معاك ${score()} نقطة` }), el('small', { textContent: me.grade + '، كل درس تخلصه بـ10 نقط' })),
+    el('div', { className: 'row' }, avatar, el('div', { style: 'flex:1' }, el('h2', { textContent: `أهلا ${me.name}، معاك ${score()} نقطة` }), el('small', { textContent: me.grade + '، كل درس تخلصه بـ10 نقط' }))),
     el('small', { textContent: me.bio || 'ملفك الشخصي' })),
     el('nav', {}, t('study', 'المنهج'), t('plan', 'الجدول'), t('tools', 'أدواتي'), t('profile', 'ملفي الشخصي'), t('board', 'الليدر بورد أونلاين'), t('talk', 'الشات العام'), t('studyBuddy', 'AI Study Buddy'), ...(ai ? [t('chat', 'شات AI')] : []),
       el('button', { textContent: 'خروج', onclick: async () => {
@@ -925,6 +925,31 @@ if (auth) {
     try { const sm = await window.claude.use('sample'); if (sm) ai = sm; } catch (e) {}
   }
   if (authReady) draw();
+})();
+
+
+}
+(function loadLibraries() {
+  const urls = ["https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js","https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js","https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js","https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"];
+  function loadNext() {
+    if (!urls.length) { startApp(); return; }
+    const script = document.createElement('script');
+    let finished = false;
+    const timer = setTimeout(() => finish(false), 5000);
+    function finish(event) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      script.onload = script.onerror = null;
+      if (event === false || (event && event.type === 'error')) { startApp(); return; }
+      loadNext();
+    }
+    script.onload = finish;
+    script.onerror = finish;
+    script.src = urls.shift();
+    document.head.appendChild(script);
+  }
+  loadNext();
 })();
 </script>
 </body>
