@@ -811,7 +811,33 @@ const toolData = () => {
   return t;
 };
 
-let clockState = { mode: 'focus', focus: 50, rest: 10, remaining: 3000, deadline: 0, running: false };
+const freshClock = () => ({ mode: 'focus', focus: 50, rest: 10, remaining: 3000, deadline: 0, running: false });
+let clockState = freshClock(), clockOwner = null;
+function persistClock() {
+  if (!clockOwner) return;
+  try { localStorage.setItem('study_clock_v1_' + clockOwner, JSON.stringify(clockState)); } catch (_) {}
+}
+function restoreClockForCurrentUser() {
+  const owner = me && uid ? uid : null;
+  if (owner === clockOwner) return;
+  clockOwner = owner;
+  clockState = freshClock();
+  if (!owner) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem('study_clock_v1_' + owner) || 'null');
+    if (saved && ['focus','rest'].includes(saved.mode) &&
+        Number.isFinite(saved.focus) && saved.focus >= 1 && saved.focus <= 180 &&
+        Number.isFinite(saved.rest) && saved.rest >= 1 && saved.rest <= 60 &&
+        Number.isFinite(saved.remaining) && saved.remaining >= 0 && saved.remaining <= 10800 &&
+        typeof saved.running === 'boolean' && Number.isFinite(saved.deadline)) {
+      clockState = saved;
+      if (clockState.running) {
+        clockState.remaining = Math.max(0, Math.ceil((clockState.deadline - Date.now()) / 1000));
+        tickClock();
+      }
+    }
+  } catch (_) {}
+}
 const clockText = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 
 function updateFlipClock(display, value) {
@@ -830,6 +856,7 @@ function updateFlipClock(display, value) {
 function resetClock(mode = clockState.mode) {
   clockState.mode = mode; clockState.running = false; clockState.deadline = 0; clockState.notice = '';
   clockState.remaining = 60 * (mode === 'focus' ? clockState.focus : clockState.rest);
+  persistClock();
 }
 
 function tickClock() {
@@ -839,6 +866,7 @@ function tickClock() {
     const wasFocus = clockState.mode === 'focus';
     if (wasFocus && me) { toolData().sessions++; save(); }
     resetClock(wasFocus ? 'rest' : 'focus'); clockState.notice = wasFocus ? 'خلصت جلسة المذاكرة! خد استراحة.' : 'الاستراحة خلصت. جاهز لجلسة جديدة؟';
+    persistClock();
     const notice = $('clock-notice'); if (notice) notice.textContent = clockState.notice;
     const startBtn = $('pomodoro')?.querySelector('.row button:first-child');
     if (startBtn) startBtn.textContent = 'ابدأ';
@@ -848,6 +876,8 @@ function tickClock() {
   const display = $('clock-display'); if (display) updateFlipClock(display, clockText(clockState.remaining));
 }
 setInterval(tickClock, 250);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
+window.addEventListener('pageshow', () => tickClock());
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { const expanded = $('pomodoro'); if (expanded) expanded.classList.remove('timer-expanded'); } });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { const expanded = $('pomodoro'); if (expanded) expanded.classList.remove('timer-expanded'); const btn = expanded?.querySelector('.expand-btn'); if (btn) btn.textContent = '⛶ تكبير الشاشة'; } });
 
@@ -874,7 +904,8 @@ function toolsPage() {
     el('h1', { id: 'clock-display', dir: 'ltr', textContent: clockText(c.remaining), style: 'text-align:center' }),
     el('div', { className: 'row' },
       el('button', { textContent: c.running ? 'إيقاف مؤقت' : 'ابدأ', onclick: () => {
-        if (c.running) { tickClock(); c.running = false; } else { c.deadline = Date.now() + c.remaining * 1000; c.running = true; }
+        if (c.running) { tickClock(); c.running = false; c.deadline = 0; } else { c.deadline = Date.now() + c.remaining * 1000; c.running = true; }
+        persistClock();
         const startBtn = $('pomodoro')?.querySelector('.row button:first-child');
         if (startBtn) startBtn.textContent = c.running ? 'إيقاف مؤقت' : 'ابدأ';
       } }),
@@ -971,6 +1002,7 @@ function tipsBox() {
 }
 
 function draw() {
+  restoreClockForCurrentUser();
   const a = $('app'); if (!a) return;
   a.textContent = '';
   if (!me) {
