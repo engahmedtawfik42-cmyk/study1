@@ -58,15 +58,9 @@ li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:2px da
 @media(max-height:420px){#pomodoro.timer-expanded #clock-display{font-size:clamp(2.8rem,16vh,5.5rem)}#pomodoro.timer-expanded .row button{font-size:1rem;padding:7px 12px;min-width:90px}}
 
 /* ===== Study Time responsive visual refresh ===== */
-:root{
-  --k:#eef2f7;--c:#ffffff;--i:#17243a;--t:#16a6a1;
-  --muted:#64748b;--line:#dce5ef;--soft:#e8f6f5;
-  color-scheme:light;
-}
-:root[data-theme=dark]{--k:#101827;--c:#1b293b;--i:#edf4ff;--t:#45d0c5;--muted:#a9b8ca;--line:#34465c;--soft:#203b43;color-scheme:dark}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--k:#101827;--c:#1b293b;--i:#edf4ff;--t:#45d0c5;--muted:#a9b8ca;--line:#34465c;--soft:#203b43;color-scheme:dark}}
+:root{--muted:var(--i);--line:var(--i);--soft:var(--c)}
 html{min-height:100%;scroll-behavior:smooth}
-body{min-height:100vh;background:radial-gradient(circle at 8% 0%,#d8efee 0,transparent 28rem),var(--k);color:var(--i);font-family:'Cairo',system-ui,sans-serif;line-height:1.65}
+body{min-height:100vh;background:var(--k) radial-gradient(#0000001c 1px,transparent 1.5px) 0 0/7px 7px;color:var(--i);font-family:'Cairo',system-ui,sans-serif;line-height:1.65}
 main{width:min(100% - 32px,1180px);max-width:1180px;margin:0 auto;padding:24px 0 48px}
 header{justify-content:center;gap:12px;margin:0 auto 20px;padding:12px 18px;width:max-content;max-width:100%;border:1px solid var(--line);border-radius:24px;background:color-mix(in srgb,var(--c) 88%,transparent);box-shadow:0 12px 32px #20334b12}
 header h1{font-size:clamp(2rem,4vw,3rem);letter-spacing:.2px}
@@ -168,6 +162,9 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const database = firebase.database();
+// فرق التوقيت عن السيرفر، عشان تغيير ساعة الموبايل ما ينفعش
+let clockOffset=0;
+database.ref('.info/serverTimeOffset').on('value',snap=>{clockOffset=Number(snap.val())||0});
 const core='عربي,إنجليزي';
 const S={};
 [1,2,3].forEach(n=>S[['أولى','تانية','تالتة'][n-1]+' إعدادي']='عربي,إنجليزي,رياضيات,علوم,دراسات');
@@ -368,11 +365,39 @@ auth.onAuthStateChanged(async user=>{
   }
 });
 
+const LESSON_WAIT=15*60*1000; // ربع ساعة بين كل درس والتاني
+
+function cheaterPopup(ms){
+  const sec=Math.ceil(ms/1000),time=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  $('cheater')?.remove();
+  const close=el('button',{textContent:'خلاص آسف 😅',style:'font-size:1.4rem;padding:10px 26px;background:#fff;color:#17243a;border:0',onclick:()=>$('cheater').remove()});
+  const pop=el('div',{id:'cheater',role:'alertdialog',style:'position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:rgba(10,12,18,.94);color:#fff'},
+    el('div',{textContent:'يا نصاب😂😂',style:'font-family:Lalezar,sans-serif;font-size:clamp(3.5rem,18vw,9rem);line-height:1.3'}),
+    el('p',{textContent:'استنى '+time+' دقيقة قبل ما تعلّم على درس تاني',style:'font-size:1.2rem;margin:0'}),
+    close);
+  document.body.append(pop);
+  close.focus();
+}
+
+function toggleLesson(l,box){
+  if(!box.checked){l.paid=true;l.d=false}
+  else{
+    // درس اتحسب قبل كده: رجوعه ما يزودش نقط جديدة، فمش محتاج انتظار
+    if(!l.paid){
+      const now=Date.now()+clockOffset,wait=(Number(me.lastDone)||0)+LESSON_WAIT-now;
+      if(wait>0){box.checked=false;cheaterPopup(wait);return}
+      me.lastDone=now;l.paid=true;
+    }
+    l.d=true;
+  }
+  save();draw();
+}
+
 function subject(s){
   const L=Array.isArray(me.lessons[s])?me.lessons[s]: (me.lessons[s]=[]);
   const d=el('details',{open:open.has(s)},el('summary',{textContent:`${s} (${L.filter(l=>l&&l.d).length}/${L.length})`}),el('progress',{max:L.length||1,value:L.filter(l=>l&&l.d).length}));
   d.ontoggle=()=>d.open?open.add(s):open.delete(s);
-  L.forEach((l,i)=>{if(!l||typeof l!=='object')return;d.append(el('label',{},el('input',{type:'checkbox',checked:!!l.d,onchange:e=>{l.d=e.target.checked;save();draw()}}),el('span',{textContent:l.t}),el('button',{textContent:'✕',ariaLabel:'امسح الدرس',onclick:()=>{L.splice(i,1);save();draw()}})));});
+  L.forEach((l,i)=>{if(!l||typeof l!=='object')return;d.append(el('label',{},el('input',{type:'checkbox',checked:!!l.d,onchange:e=>toggleLesson(l,e.target)}),el('span',{textContent:l.t}),el('button',{textContent:'✕',ariaLabel:'امسح الدرس',onclick:()=>{L.splice(i,1);save();draw()}})));});
   const inp=el('input',{placeholder:'اسم الدرس',maxLength:60});
   const add=()=>{if(!inp.value.trim())return;(me.lessons[s]=L).push({t:inp.value.trim(),d:false});save();draw()};
   inp.onkeydown=e=>{if(e.key==='Enter')add()};
