@@ -137,6 +137,18 @@ small{color:var(--muted)}
 .ai-video-links a{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:9px 12px;color:var(--i);text-decoration:none;background:var(--soft);font-weight:800}
 .ai-video-links a:hover{border-color:var(--t)}
 .ai-hint{font-size:.9rem;opacity:.8}
+.avatar-open{padding:0;border:0;background:transparent;line-height:1;flex-shrink:0}
+.person-actions{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.person-name{border:0;background:transparent;font:inherit;text-decoration:underline;text-underline-offset:3px;padding:4px}
+.person-menu{position:relative;display:inline-block;margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+.person-menu summary{font: bold 1.3rem Arial;cursor:pointer;list-style:none;padding:4px 8px}
+.person-menu summary::-webkit-details-marker{display:none}
+.person-menu button{position:absolute;z-index:5;inset-inline-end:0;top:100%;white-space:nowrap;box-shadow:0 4px 12px #0003}
+.online-people{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.public-profile{width:min(90vw,360px);border:2px solid var(--i);border-radius:20px;background:var(--c);color:var(--i);padding:22px;text-align:center;overflow-wrap:anywhere}
+.public-profile::backdrop{background:#0008}
+.public-profile img,.public-profile div>span{margin:auto}
+.public-profile p{white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -284,7 +296,10 @@ async function pull() {
 
 async function publishScore() {
   if (!me || !uid || !database) return;
-  const record = { name: String(me.name || me.username || 'طالب').slice(0, 30), grade: String(me.grade || ''), pts: score(), updatedAt: Date.now() };
+  const owner = uid;
+  const photo = await chatPhoto();
+  if (uid !== owner || !me) return;
+  const record = { name: String(me.name || me.username || 'طالب').slice(0, 30), grade: String(me.grade || ''), pts: score(), bio: String(me.bio || '').slice(0,180), photo, updatedAt: Date.now() };
   try { await database.ref('board/' + uid).set(record); }
   catch (e) { msg = 'بياناتك محفوظة، لكن تحديث الليدر بورد فشل. راجع Rules.'; }
 }
@@ -461,12 +476,46 @@ function subject(s) {
   return d;
 }
 
+function showPublicProfile(person) {
+  const previous = document.activeElement;
+  const dialog = el('dialog', { className: 'public-profile' });
+  const content = el('div', {}, el('p', { textContent: 'جارٍ تحميل البروفايل…' }));
+  const close = el('button', { textContent: 'إغلاق', onclick: () => dialog.close() });
+  dialog.append(content, close);
+  dialog.addEventListener('close', () => { dialog.remove(); previous?.focus(); });
+  document.body.append(dialog);
+  dialog.showModal();
+  const render = p => {
+    content.replaceChildren(
+      chatAvatar(p),
+      el('h2', { textContent: String(p.name || 'طالب') }),
+      el('p', { textContent: p.grade || 'الصف غير محدد' }),
+      el('p', { textContent: (Number(p.pts) || 0) + ' نقطة' }),
+      el('p', { textContent: p.bio || 'مفيش نبذة لسه.' })
+    );
+  };
+  render(person);
+  const id = person.uid || person.id;
+  if (database && id) database.ref('board/' + id).once('value').then(s => {
+    if (s.val() && dialog.isConnected) render(s.val());
+  }).catch(() => {});
+}
+
+function personActions(person) {
+  const menu = el('details', { className: 'person-menu' });
+  const toggle = el('summary', { textContent: '⋮', title: 'خيارات الشخص' });
+  const view = el('button', { textContent: 'عرض البروفايل', onclick: () => { menu.open = false; showPublicProfile(person); } });
+  menu.append(toggle, view);
+  const name = el('button', { className: 'person-name', textContent: String(person.name || 'طالب'), onclick: () => showPublicProfile(person) });
+  return el('div', { className: 'person-actions' }, name, menu);
+}
+
 function board() {
   if (!fb) return el('div', { className: 'box', textContent: 'الليدر بورد المشترك مش متاح في النسخة دي.' });
   const list = rows.slice().filter(r => r && typeof r === 'object')
     .sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 20);
   return el('div', { className: 'box' }, el('h2', { textContent: 'ليدر بورد كل الصفوف' }),
-    list.length ? el('ol', {}, ...list.map((r, i) => el('li', {}, el('span', { textContent: `${['🥇','🥈','🥉'][i] || i + 1} ${r.name}${r.id === (uid || fid) ? ' (أنت)' : ''}` }), el('b', { textContent: (Number(r.pts) || 0) + ' نقطة' })))) : el('p', { textContent: 'لسه مفيش حد. خلّص أول درس وابقى الأول.' }));
+    list.length ? el('ol', {}, ...list.map((r, i) => el('li', {}, el('div', { className: 'person-actions' }, el('span', { textContent: ['🥇','🥈','🥉'][i] || String(i+1) }), personActions(r)), el('b', { textContent: (Number(r.pts) || 0) + ' نقطة' })))) : el('p', { textContent: 'لسه مفيش حد. خلّص أول درس وابقى الأول.' }));
 }
 
 const backlog = x => me.back?.[x] ?? (Array.isArray(me.lessons[x]) ? me.lessons[x] : []).filter(l => l && !l.d).length;
@@ -648,7 +697,12 @@ let onlineSnapshot = {};
 function paintSocial() {
   const list = $('talk'); if (list && me) fill(list);
   const people = $('online');
-  if (people) people.textContent = 'أونلاين: ' + (onlineUsers.map(x => x.name).join('، ') || 'مفيش حد ظاهر دلوقتي');
+  if (people) paintOnline(people);
+}
+
+function paintOnline(people) {
+  people.replaceChildren(el('span', { textContent: 'أونلاين' }), ...onlineUsers.map(personActions));
+  if (!onlineUsers.length) people.append('مفيش حد ظاهر دلوقتي');
 }
 
 function updateOnline() {
@@ -656,7 +710,7 @@ function updateOnline() {
   onlineUsers = Object.entries(onlineSnapshot).map(([id, v]) => ({ ...v, id }))
     .filter(v => Number.isFinite(Number(v.at)) && now - Number(v.at) < 45000);
   const people = $('online');
-  if (people) people.textContent = 'أونلاين: ' + (onlineUsers.map(x => x.name).join('، ') || 'مفيش حد ظاهر دلوقتي');
+  if (people) paintOnline(people);
 }
 
 function refreshSocial() {
@@ -723,12 +777,12 @@ function chatAvatar(m) {
 }
 
 function fill(list) {
-  list.replaceChildren(...talks.map(m => el('div', { style: 'display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:2px dashed var(--i)' }, chatAvatar(m), el('p', { style: 'margin:0;min-width:0;overflow-wrap:anywhere' }, el('b', { textContent: String(m.name || 'طالب').slice(0, 20) + ': ' }), String(m.text || '').slice(0, 200)))));
+  list.replaceChildren(...talks.map(m => el('div', { style: 'display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:2px dashed var(--i)' }, el('button', { className: 'avatar-open', title: 'عرض البروفايل', onclick: () => showPublicProfile(m) }, chatAvatar(m)), el('p', { style: 'margin:0;min-width:0;overflow-wrap:anywhere' }, personActions(m), String(m.text || '').slice(0, 200)))));
   if (!talks.length) list.textContent = 'لسه مفيش رسايل. ابدأ إنت.';
 }
 
 function talk() {
-  const people = el('p', { id: 'online', textContent: 'أونلاين: ' + (onlineUsers.map(x => x.name).join('، ') || 'مفيش حد ظاهر دلوقتي') });
+  const people = el('div', { id: 'online', className: 'online-people' }); paintOnline(people);
   const list = el('div', { id: 'talk' }); fill(list);
   const warn = el('small', { textContent: 'ما تكتبش رقمك أو عنوانك أو أي حساب ليك. الرسائل ظاهرة لكل المستخدمين.' });
   const inp = el('input', { placeholder: 'اكتب رسالة للجميع', maxLength: 200, value: tdraft, oninput: () => tdraft = inp.value });
