@@ -77,6 +77,19 @@ li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:2px da
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-functions-compat.js"></script>
 <script>
+const firebaseConfig = {
+  apiKey: "AIzaSyAdXljzPHFiFt26-PdUGi7lU8uReFUAcbs",
+  authDomain: "stud-2bd46.firebaseapp.com",
+  databaseURL: "https://stud-2bd46-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "stud-2bd46",
+  storageBucket: "stud-2bd46.firebasestorage.app",
+  messagingSenderId: "85439856196",
+  appId: "1:85439856196:web:ad8e7941ce69cb9339c611",
+  measurementId: "G-PVTN0CY7PD"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const database = firebase.database();
 const core='عربي,إنجليزي';
 const S={};
 [1,2,3].forEach(n=>S[['أولى','تانية','تالتة'][n-1]+' إعدادي']='عربي,إنجليزي,رياضيات,علوم,دراسات');
@@ -140,86 +153,142 @@ function boardId(name){let h=2166136261;for(const c of String(name).toLowerCase(
 const today=()=>new Date().setHours(0,0,0,0);
 const left=()=>Math.round((me.exam-today())/864e5);
 async function pull(){
-  try{const r=await fbFetch(FB+'.json');if(!r.ok)throw new Error('read failed');
-    rows=Object.entries(await r.json()||{}).map(([id,v])=>({...v,id}));msg=''}
-  catch(e){msg='الليدر بورد مش قادر يتصل بقاعدة البيانات. راجع الإنترنت وقواعد Firebase.'}
-  boardLoaded=true;
-  if(me&&tab==='board')draw();
+  try{
+    const snap=await database.ref('board').once('value');
+    const value=snap.val()||{};
+    rows=Object.entries(value).map(([id,v])=>({...v,id}));msg='';
+  }catch(e){msg='الليدر بورد مش قادر يتصل بقاعدة البيانات. راجع قواعد Firebase.'}
+  boardLoaded=true;if(me&&tab==='board')draw();
 }
 async function publishScore(){
-  if(!me)return;
-  const id=boardId(me.username||me.name);
+  if(!me||!uid)return;
   const record={name:String(me.name||me.username||'طالب').slice(0,30),grade:String(me.grade||''),pts:score(),updatedAt:Date.now()};
-  try{const r=await fbFetch(FB+'/'+id+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});if(!r.ok)throw new Error('write failed');}
-  catch(e){msg='تقدمك محفوظ على جهازك، لكن تحديث الليدر بورد أونلاين فشل.'}
+  try{await database.ref('board/'+uid).set(record)}
+  catch(e){msg='بياناتك محفوظة، لكن تحديث الليدر بورد فشل. راجع Rules.'}
 }
+
 const open=new Set();
 const score=()=>Object.values(me.lessons||{}).flat().filter(l=>l&&l.d).length*10+(Number(me.tools?.sessions)||0)*5+(Number(me.tools?.taskXp)||0);
 
 const ACCOUNT_KEY='study_accounts_v2';
-const accountKey=n=>String(n||'').trim().toLowerCase();
-async function passwordHash(password,salt){
-  const enc=new TextEncoder();
-  const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveBits']);
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:150000,hash:'SHA-256'},material,256);
-  return [...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const accountKey=n=>String(n||'').trim().toLocaleLowerCase();
+const cloudUserRef=()=>uid?database.ref('users/'+uid+'/profile'):null;
+let cloudSaveTimer=null,authReady=false;
+function usernameEmail(username){
+  // تحويل ثابت لاسم المستخدم إلى بريد داخلي لا يحتاج بريدًا حقيقيًا.
+  const bytes=new TextEncoder().encode(accountKey(username));
+  let binary='';bytes.forEach(b=>binary+=String.fromCharCode(b));
+  const encoded=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  return 'u_'+encoded+'@stud-2bd46.firebaseapp.com';
 }
-function accounts(){try{return JSON.parse(localStorage.getItem(ACCOUNT_KEY)||'{}')}catch{return {}}}
+function legacyProfile(username){
+  const key=accountKey(username);
+  try{
+    const all=JSON.parse(localStorage.getItem(ACCOUNT_KEY)||'{}');
+    if(all[key]?.profile)return all[key].profile;
+  }catch{}
+  try{
+    const oldName=localStorage.getItem('study_username')||'';
+    const cached=JSON.parse(localStorage.getItem('study')||'null');
+    if(cached&&accountKey(oldName)===key)return cached;
+  }catch{}
+  return null;
+}
+function cleanProfile(profile,username,grade){
+  const p=profile&&typeof profile==='object'?profile:{};
+  return {...p,name:String(p.name||username),username,grade:S[p.grade]?p.grade:(grade||Object.keys(S)[0]),
+    lessons:p.lessons&&typeof p.lessons==='object'?p.lessons:{},
+    tools:p.tools&&typeof p.tools==='object'?p.tools:{},
+    subjects:Array.isArray(p.subjects)?p.subjects:null,
+    profilePhoto:typeof p.profilePhoto==='string'?p.profilePhoto:'',bio:typeof p.bio==='string'?p.bio:''};
+}
+async function loadSignedInUser(user,usernameHint='',gradeHint=''){
+  uid=user.uid;
+  const snap=await cloudUserRef().once('value');
+  const remote=snap.val();
+  if(remote&&typeof remote==='object'){
+    me=cleanProfile(remote,remote.username||usernameHint||'طالب',gradeHint);
+  }else{
+    const username=usernameHint||'طالب';
+    // استيراد بيانات هذا المتصفح مرة واحدة إذا تطابق اسم الحساب.
+    const legacy=legacyProfile(username);
+    me=cleanProfile(legacy,username,gradeHint);
+    await cloudUserRef().set(me);
+  }
+  fid=uid;tab='study';msg='';boardLoaded=false;
+  try{localStorage.setItem('study',JSON.stringify(me));localStorage.setItem('study_username',me.username)}catch{}
+  draw();
+  publishScore();
+}
 function save(){
   if(!me||typeof me!=='object')return;
   if(!me.lessons||typeof me.lessons!=='object')me.lessons={};
   if(!me.tools||typeof me.tools!=='object')me.tools={};
-  try{
-    const all=accounts(),key=accountKey(me.username||me.name);
-    if(key){all[key]={...(all[key]||{}),profile:me};localStorage.setItem(ACCOUNT_KEY,JSON.stringify(all));}
-    localStorage.setItem('study_username',String(me.username||me.name||''));msg='';
-  }catch(e){msg='تعذر الحفظ على هذا الجهاز. مساحة المتصفح قد تكون ممتلئة.'}
+  try{localStorage.setItem('study',JSON.stringify(me));localStorage.setItem('study_username',String(me.username||me.name||''));msg=''}
+  catch(e){msg='تعذر الحفظ المحلي، لكن سنحاول الحفظ السحابي.'}
+  if(uid){
+    clearTimeout(cloudSaveTimer);
+    const saveUid=uid, snapshot=JSON.parse(JSON.stringify(me));
+    cloudSaveTimer=setTimeout(async()=>{
+      try{await database.ref('users/'+saveUid+'/profile').set(snapshot);}
+      catch(e){msg='تعذر مزامنة البيانات مع السحابة. تحقق من قواعد Firebase والإنترنت.';if(tab!=='study')draw();}
+    },450);
+  }
   publishScore();
 }
 function register(){
-  const username=el('input',{placeholder:'اسم المستخدم',maxLength:30,autoComplete:'username'});
-  const password=el('input',{type:'password',placeholder:'كلمة المرور',autoComplete:'current-password'});
+  const username=el('input',{placeholder:'اسم المستخدم (بدون مسافات في البداية أو النهاية)',maxLength:30,autoComplete:'username'});
+  const password=el('input',{type:'password',placeholder:'كلمة المرور (6 أحرف على الأقل)',autoComplete:'current-password'});
   const grade=el('select',{},...Object.keys(S).map(x=>el('option',{textContent:x,value:x})));
-  const status=el('small',{textContent:'اكتب اسم المستخدم وكلمة المرور للدخول. أول مرة هتحدد كلمة مرور خاصة بيك.'});
-  const submit=el('button',{className:'go',textContent:'دخول / إنشاء حساب'});
-  const enter=async()=>{
+  const status=el('small',{textContent:'أنشئ حسابًا أو سجّل الدخول. بياناتك ستتزامن بين أجهزتك.'});
+  const loginBtn=el('button',{className:'go',textContent:'تسجيل الدخول'});
+  const createBtn=el('button',{className:'go',textContent:'إنشاء حساب جديد'});
+  const validate=()=>{
     const n=username.value.trim(),pw=password.value;
-    if(!n){status.textContent='اكتب اسم المستخدم.';return}
-    if(pw.length<6){status.textContent='كلمة المرور لازم تكون 6 أحرف على الأقل.';return}
-    submit.disabled=true;status.textContent='جارٍ التحقق…';
-    try{
-      const key=accountKey(n),all=accounts(),record=all[key];
-      if(record){
-        const hash=await passwordHash(pw,record.salt);
-        if(hash!==record.passwordHash){status.textContent='كلمة المرور غير صحيحة.';return}
-        me={...record.profile,name:record.profile.name||n,username:n,
-          lessons:record.profile.lessons&&typeof record.profile.lessons==='object'?record.profile.lessons:{},
-          tools:record.profile.tools&&typeof record.profile.tools==='object'?record.profile.tools:{}};
-      }else{
-        // ترحيل بيانات النسخة القديمة للحساب الأول على هذا المتصفح.
-        const oldName=localStorage.getItem('study_username')||'';
-        let cached=null;try{cached=JSON.parse(localStorage.getItem('study')||'null')}catch{}
-        const legacy=cached&&oldName.toLowerCase()===n.toLowerCase()?cached:null;
-        const salt=crypto.getRandomValues(new Uint8Array(16));
-        const saltText=[...salt].map(x=>x.toString(16).padStart(2,'0')).join('');
-        const hash=await passwordHash(pw,saltText);
-        me={...(legacy||{}),name:legacy?.name||n,username:n,grade:legacy?.grade&&S[legacy.grade]?legacy.grade:grade.value,
-          lessons:legacy?.lessons||{},tools:legacy?.tools||{},exam:legacy?.exam||null,subjects:legacy?.subjects||null,
-          profilePhoto:legacy?.profilePhoto||'',bio:legacy?.bio||''};
-        all[key]={salt:saltText,passwordHash:hash,profile:me};
-        localStorage.setItem(ACCOUNT_KEY,JSON.stringify(all));
-      }
-      uid=null;fid=boardId(n);tab='study';msg='';save();boardLoaded=false;draw();
-    }catch(e){status.textContent='تعذر إنشاء الحساب أو التحقق منه في هذا المتصفح.'}
-    finally{submit.disabled=false}
+    if(!n){status.textContent='اكتب اسم المستخدم.';username.focus();return null}
+    if(n.length<3){status.textContent='اسم المستخدم لازم يكون 3 أحرف على الأقل.';username.focus();return null}
+    if(pw.length<6){status.textContent='كلمة المرور لازم تكون 6 أحرف على الأقل.';password.focus();return null}
+    return {n,pw};
   };
-  username.onkeydown=e=>{if(e.key==='Enter')enter()};password.onkeydown=e=>{if(e.key==='Enter')enter()};
-  submit.onclick=enter;
+  const run=async(mode)=>{
+    const data=validate();if(!data)return;
+    const {n,pw}=data;loginBtn.disabled=createBtn.disabled=true;status.textContent='جارٍ الاتصال بـ Firebase…';
+    try{
+      const email=usernameEmail(n);
+      let credential;
+      if(mode==='login'){
+        credential=await auth.signInWithEmailAndPassword(email,pw);
+      }else{
+        credential=await auth.createUserWithEmailAndPassword(email,pw);
+      }
+      await loadSignedInUser(credential.user,n,grade.value);
+    }catch(e){
+      const code=e&&e.code;
+      if(mode==='login'&&['auth/user-not-found','auth/invalid-credential'].includes(code))status.textContent='الحساب غير موجود أو بيانات الدخول غير صحيحة. لو أول مرة، اضغط إنشاء حساب جديد.';
+      else if(mode==='login'&&code==='auth/wrong-password')status.textContent='كلمة المرور غير صحيحة.';
+      else if(mode==='create'&&code==='auth/email-already-in-use')status.textContent='اسم المستخدم مستخدم بالفعل. جرّب تسجيل الدخول.';
+      else if(code==='auth/weak-password')status.textContent='اختار كلمة مرور أقوى من 6 أحرف.';
+      else if(code==='auth/network-request-failed')status.textContent='مفيش اتصال بالإنترنت. جرّب تاني.';
+      else status.textContent='حصل خطأ: '+(e.message||'راجع إعدادات Firebase Authentication وRules.');
+    }finally{loginBtn.disabled=createBtn.disabled=false}
+  };
+  loginBtn.onclick=()=>run('login');createBtn.onclick=()=>run('create');
+  username.onkeydown=e=>{if(e.key==='Enter')run('login')};password.onkeydown=e=>{if(e.key==='Enter')run('login')};
   return el('div',{className:'box'},el('h2',{textContent:'حسابك الشخصي'}),
-    el('p',{textContent:'كل مستخدم له بيانات منفصلة وكلمة مرور يحددها بنفسه.'}),
-    username,password,el('small',{textContent:'الصف الدراسي عند إنشاء حساب جديد'}),grade,submit,status,
-    el('small',{textContent:'ملاحظة: الحسابات في هذه النسخة محفوظة على نفس المتصفح والجهاز، وليست مزامنة سحابية.'}));
+    el('p',{textContent:'كل طالب له حساب مستقل. استخدم نفس اسم المستخدم وكلمة المرور على أي جهاز.'}),
+    username,password,el('small',{textContent:'الصف الدراسي (يُستخدم عند إنشاء حساب جديد)'}),grade,
+    loginBtn,createBtn,status,
+    el('small',{textContent:'كلمة المرور تُدار بواسطة Firebase Authentication ولا تُحفظ داخل قاعدة البيانات.'}));
 }
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(()=>{});
+auth.onAuthStateChanged(async user=>{
+  if(!authReady){
+    authReady=true;
+    if(user){
+      try{await loadSignedInUser(user)}catch(e){uid=null;me=null;msg='تعذر تحميل بيانات حسابك من السحابة.';draw()}
+    }else draw();
+  }
+});
 
 function subject(s){
   const L=Array.isArray(me.lessons[s])?me.lessons[s]: (me.lessons[s]=[]);
@@ -313,10 +382,38 @@ function chat(){
   return el('div',{className:'box'},el('h2',{textContent:'اسأل المساعد'}),el('small',{textContent:'ممكن يغلط، فراجع من كتاب المدرسة.'}),...hist.map(bubble),live,el('div',{className:'row'},inp,el('button',{textContent:'ابعت',disabled:waiting,onclick:send})));
 }
 let talks=[],onlineUsers=[],socialTimer=null,tdraft='';
-async function refreshSocial(){try{const [cr,or]=await Promise.all([fbFetch(DATABASE_URL+'/chat.json?orderBy=%22%24key%22&limitToLast=50'),fbFetch(DATABASE_URL+'/online.json')]);if(!cr.ok||!or.ok)throw 0;const c=await cr.json(),o=await or.json(),now=Date.now();talks=Object.entries(c||{}).map(([id,v])=>({...v,id})).sort((x,y)=>x.at-y.at).slice(-50);onlineUsers=Object.entries(o||{}).map(([id,v])=>({...v,id})).filter(v=>Number.isFinite(Number(v.at))&&now-Number(v.at)<45000);const l=$('talk');if(l&&me)fill(l);const q=$('online');if(q)q.textContent='أونلاين: '+(onlineUsers.map(x=>x.name).join('، ')||'مفيش حد ظاهر دلوقتي')}catch(e){msg='الشات مش متاح. راجع Rules قاعدة البيانات.'}}
-function keepOnline(){if(!me||socialTimer)return;const beat=()=>fbFetch(DATABASE_URL+'/online/'+uid+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:me.name,at:Date.now()})}).catch(()=>{});beat();refreshSocial();socialTimer=setInterval(()=>{beat();refreshSocial()},15000)}
+async function refreshSocial(){
+  if(!uid)return;
+  try{
+    const [cs,os]=await Promise.all([database.ref('chat').limitToLast(50).once('value'),database.ref('online').once('value')]);
+    const c=cs.val()||{},o=os.val()||{},now=Date.now();
+    talks=Object.entries(c).map(([id,v])=>({...v,id})).sort((x,y)=>(x.at||0)-(y.at||0)).slice(-50);
+    onlineUsers=Object.entries(o).map(([id,v])=>({...v,id})).filter(v=>Number.isFinite(Number(v.at))&&now-Number(v.at)<45000);
+    const l=$('talk');if(l&&me)fill(l);const q=$('online');if(q)q.textContent='أونلاين: '+(onlineUsers.map(x=>x.name).join('، ')||'مفيش حد ظاهر دلوقتي');
+  }catch(e){msg='الشات مش متاح. راجع Rules قاعدة البيانات.'}
+}
+function keepOnline(){
+  if(!me||!uid||socialTimer)return;
+  const ref=database.ref('online/'+uid);
+  const beat=()=>ref.set({name:me.name,at:Date.now()}).catch(()=>{});
+  ref.onDisconnect().remove().catch(()=>{});beat();refreshSocial();
+  socialTimer=setInterval(()=>{beat();refreshSocial()},15000);
+}
 function fill(list){list.replaceChildren(...talks.map(m=>el('p',{style:'overflow-wrap:anywhere;border-bottom:2px dashed var(--i)'},el('b',{textContent:String(m.name||'طالب').slice(0,20)+': '}),String(m.text||'').slice(0,200))));if(!talks.length)list.textContent='لسه مفيش رسايل. ابدأ إنت.'}
-function talk(){const people=el('p',{id:'online',textContent:'أونلاين: '+(onlineUsers.map(x=>x.name).join('، ')||'مفيش حد ظاهر دلوقتي')});const list=el('div',{id:'talk'});fill(list);const warn=el('small',{textContent:'ما تكتبش رقمك أو عنوانك أو أي حساب ليك. الرسائل ظاهرة لكل المستخدمين.'});const inp=el('input',{placeholder:'اكتب رسالة للجميع',maxLength:200,value:tdraft,oninput:()=>tdraft=inp.value});const send=async()=>{const text=inp.value.trim();if(!text)return;if(/https?:|www\.|@|[0-9٠-٩]{7,}/i.test(text)){warn.textContent='ممنوع اللينكات والأرقام والحسابات في الشات.';return}try{const r=await fbFetch(DATABASE_URL+'/chat.json',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:me.name,text,at:Date.now()})});if(!r.ok)throw 0;tdraft=inp.value='';refreshSocial()}catch(e){warn.textContent='الرسالة ما اتبعتتش. راجع الصلاحيات.'}};inp.onkeydown=e=>{if(e.key==='Enter')send()};return el('div',{className:'box'},el('h2',{textContent:'شات عام لكل المستخدمين'}),people,warn,list,el('div',{className:'row'},inp,el('button',{textContent:'ابعت',onclick:send})))}
+function talk(){
+  const people=el('p',{id:'online',textContent:'أونلاين: '+(onlineUsers.map(x=>x.name).join('، ')||'مفيش حد ظاهر دلوقتي')});
+  const list=el('div',{id:'talk'});fill(list);
+  const warn=el('small',{textContent:'ما تكتبش رقمك أو عنوانك أو أي حساب ليك. الرسائل ظاهرة لكل المستخدمين.'});
+  const inp=el('input',{placeholder:'اكتب رسالة للجميع',maxLength:200,value:tdraft,oninput:()=>tdraft=inp.value});
+  const send=async()=>{
+    const text=inp.value.trim();if(!text)return;
+    if(/https?:|www\.|@|[0-9٠-٩]{7,}/i.test(text)){warn.textContent='ممنوع اللينكات والأرقام والحسابات في الشات.';return}
+    try{await database.ref('chat').push({name:me.name,text,at:Date.now(),uid});tdraft=inp.value='';refreshSocial()}
+    catch(e){warn.textContent='الرسالة ما اتبعتتش. راجع الصلاحيات.'}
+  };
+  inp.onkeydown=e=>{if(e.key==='Enter')send()};
+  return el('div',{className:'box'},el('h2',{textContent:'شات عام لكل المستخدمين'}),people,warn,list,el('div',{className:'row'},inp,el('button',{textContent:'ابعت',onclick:send})));
+}
 // Study tools
 const dateKey=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const toolData=()=>{
@@ -459,7 +556,7 @@ function profilePage(){
   box.append(heading,preview,el('label',{},el('span',{textContent:'صورة البروفايل'}),photo),
     el('label',{},el('span',{textContent:'اسم العرض'}),name),bioInput,
     el('button',{className:'go',textContent:'حفظ الملف الشخصي',onclick:()=>{me.name=name.value.trim()||me.username;me.bio=bioInput.value;save();draw()}}),
-    el('small',{textContent:'الصورة والاسم والنبذة محفوظة ضمن بيانات حسابك على هذا المتصفح.'}));
+    el('small',{textContent:'الصورة والاسم والنبذة محفوظة في حسابك السحابي وتظهر على أجهزتك.'}));
   return box;
 }
 
@@ -471,11 +568,12 @@ function draw(){
   a.append(el('div',{className:'box'},
     el('div',{className:'row'},avatar,el('div',{style:'flex:1'},el('h2',{textContent:`أهلا ${me.name}، معاك ${score()} نقطة`}),el('small',{textContent:me.grade+'، كل درس تخلصه بـ10 نقط'}))),
     el('small',{textContent:me.bio||'ملفك الشخصي'})),
-    el('nav',{},t('study','المنهج'),t('plan','الجدول'),t('tools','أدواتي'),t('profile','ملفي الشخصي'),t('board','الليدر بورد أونلاين'),...(ai?[t('chat','شات AI')]:[]),
-      el('button',{textContent:'خروج',onclick:()=>{me=null;uid=null;tab='study';draw()}})),
+    el('nav',{},t('study','المنهج'),t('plan','الجدول'),t('tools','أدواتي'),t('profile','ملفي الشخصي'),t('board','الليدر بورد أونلاين'),t('talk','الشات العام'),...(ai?[t('chat','شات AI')]:[]),
+      el('button',{textContent:'خروج',onclick:async()=>{if(socialTimer){clearInterval(socialTimer);socialTimer=null}if(uid)database.ref('online/'+uid).remove().catch(()=>{});try{await auth.signOut()}catch(e){}me=null;uid=null;tab='study';draw()}})),
     el('p',{textContent:msg}));
   if(me.exam)a.append(el('h2',{textContent:left()>0?`فاضل ${left()} يوم على الامتحان`:'معاد الامتحان جه، بالتوفيق'}));
   if(tab==='board'){if(fb&&!boardLoaded)pull();a.append(board())}
+  else if(tab==='talk'){keepOnline();a.append(talk())}
   else if(tab==='plan')a.append(planner());
   else if(tab==='tools')a.append(toolsPage());
   else if(tab==='profile')a.append(profilePage());
@@ -485,7 +583,7 @@ function draw(){
 }
 (async()=>{
   if(window.claude){try{const sm=await window.claude.use('sample');if(sm)ai=sm}catch(e){}}
-  draw();
+  if(authReady)draw();
 })();;</script>
 </body>
 </html>
