@@ -59,6 +59,12 @@ li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:2px da
 
 /* ===== Study Time responsive visual refresh ===== */
 :root{--muted:var(--i);--line:var(--i);--soft:var(--c)}
+/* العنوان فوق الخانة، عشان الكلام ما ينزلش حرف تحت حرف */
+#app label:not(:has(input[type=checkbox])){flex-direction:column;align-items:stretch}
+#app label:not(:has(input[type=checkbox]))>span{flex:none}
+#app .tips{grid-column:1/-1}
+.tips .aya{text-align:center;font-size:1.3rem;line-height:2.2;margin:8px 0}
+.tips ul{margin:0;padding-inline-start:22px}
 html{min-height:100%;scroll-behavior:smooth}
 body{min-height:100vh;background:var(--k) radial-gradient(#0000001c 1px,transparent 1.5px) 0 0/7px 7px;color:var(--i);font-family:'Cairo',system-ui,sans-serif;line-height:1.65}
 main{width:min(100% - 32px,1180px);max-width:1180px;margin:0 auto;padding:24px 0 48px}
@@ -663,6 +669,26 @@ function profilePage(){
   return box;
 }
 
+// لكل صفحة: آية، اسم السورة ورقم الآية، ونصايح
+const TIPS={
+  study:['وَقُل رَّبِّ زِدْنِي عِلْمًا','طه: 114',['ابدأ بأصعب درس وانت لسه فايق.','بعد الدرس اقفل الكتاب وقول اللي فهمته بكلامك.','ما تعلّمش على الدرس إلا لما تخلصه بجد.']],
+  plan:['وَأَن لَّيْسَ لِلْإِنسَانِ إِلَّا مَا سَعَىٰ','النجم: 39',['حط جدول على قد طاقتك عشان تكمل عليه.','قسّم المادة الكبيرة على أيام.','سيب يوم في الأسبوع للمراجعة.']],
+  tools:['فَإِنَّ مَعَ الْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ الْعُسْرِ يُسْرًا','الشرح: 5-6',['ذاكر 25 دقيقة وارتاح 5.','ابعد الموبايل عنك وقت التركيز.','اكتب مهام صغيرة وواضحة.']],
+  profile:['إِنَّا لَا نُضِيعُ أَجْرَ مَنْ أَحْسَنَ عَمَلًا','الكهف: 30',['اكتب هدفك في النبذة وافتكره كل يوم.','قارن نفسك بنفسك امبارح.','ما تكتبش رقم موبايلك أو عنوانك في ملفك.']],
+  board:['وَفِي ذَٰلِكَ فَلْيَتَنَافَسِ الْمُتَنَافِسُونَ','المطففين: 26',['خلي المنافسة تشجعك من غير ما توترك.','النقط من غير فهم مش هتنفعك في الامتحان.','بارك لصحابك لما يسبقوك.']],
+  talk:['وَقُولُوا لِلنَّاسِ حُسْنًا','البقرة: 83',['اتكلم باحترام مع الكل.','ما تشاركش بياناتك الشخصية.','ما تخليش الشات ياخد وقت مذاكرتك.']],
+  chat:['فَاسْأَلُوا أَهْلَ الذِّكْرِ إِن كُنتُمْ لَا تَعْلَمُونَ','النحل: 43',['اسأل سؤال محدد وقول انت فهمت إيه.','حاول تحل لوحدك الأول.','راجع الإجابة من كتابك أو مع المدرس.']]
+};
+
+function tipsBox(){
+  const [aya,ref,list]=TIPS[tab]||TIPS.study;
+  return el('div',{className:'box tips'},
+    el('p',{className:'aya',textContent:'﴿ '+aya+' ﴾'}),
+    el('small',{textContent:'سورة '+ref,style:'display:block;text-align:center'}),
+    el('h2',{textContent:'نصايح'}),
+    el('ul',{},...list.map(t=>el('li',{textContent:t,style:'display:list-item'}))));
+}
+
 function draw(){
   const a=$('app');a.textContent='';
   if(!me){a.append(register());return}
@@ -683,6 +709,7 @@ function draw(){
   else if(tab==='chat')a.append(chat());
   else if(tab==='talk')a.append(talk());
   else a.append(subjectSettings(),...subjectsFor().map(subject));
+  a.append(tipsBox());
 }
 (async()=>{
   if(window.claude){try{const sm=await window.claude.use('sample');if(sm)ai=sm}catch(e){}}
