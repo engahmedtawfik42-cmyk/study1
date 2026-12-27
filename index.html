@@ -288,7 +288,7 @@ async function pull() {
     rows = Object.entries(value).map(([id, v]) => ({ ...v, id }));
     msg = '';
   } catch (e) {
-    msg = 'الليدر بورد مش قادر يتصل بقاعدة البيانات. راجع قواعد Firebase.';
+    msg = 'تعذر تحديث لوحة الترتيب حاليًا.';
   }
   boardLoaded = true;
   if (me && tab === 'board') draw();
@@ -301,7 +301,7 @@ async function publishScore() {
   if (uid !== owner || !me) return;
   const record = { name: String(me.name || me.username || 'طالب').slice(0, 30), grade: String(me.grade || ''), pts: score(), bio: String(me.bio || '').slice(0,180), photo, updatedAt: Date.now() };
   try { await database.ref('board/' + uid).set(record); }
-  catch (e) { msg = 'بياناتك محفوظة، لكن تحديث الليدر بورد فشل. راجع Rules.'; }
+  catch (e) { msg = 'تعذر تحديث نقاطك في لوحة الترتيب حاليًا.'; }
 }
 
 const open = new Set();
@@ -378,13 +378,13 @@ function save() {
   if (!me.lessons || typeof me.lessons !== 'object') me.lessons = {};
   if (!me.tools || typeof me.tools !== 'object') me.tools = {};
   try { localStorage.setItem('study', JSON.stringify(me)); localStorage.setItem('study_username', String(me.username || me.name || '')); msg = ''; }
-  catch (e) { msg = 'تعذر الحفظ المحلي، لكن سنحاول الحفظ السحابي.'; }
+  catch (e) { msg = 'تعذر الحفظ على هذا الجهاز.'; }
   if (uid && database) {
     clearTimeout(cloudSaveTimer);
     const saveUid = uid, snapshot = JSON.parse(JSON.stringify(me));
     cloudSaveTimer = setTimeout(async () => {
       try { await database.ref('users/' + saveUid + '/profile').set(snapshot); }
-      catch (e) { msg = 'تعذر مزامنة البيانات مع السحابة. تحقق من قواعد Firebase والإنترنت.'; if (tab !== 'study') draw(); }
+      catch (e) { msg = 'تعذر تحديث بياناتك حاليًا. حاول مجددًا.'; if (tab !== 'study') draw(); }
     }, 450);
   }
   publishScore();
@@ -405,9 +405,9 @@ function register() {
     return { n, pw };
   };
   const run = async (mode) => {
-    if (!firebaseReady || !auth) { status.textContent = 'تعذر تهيئة Firebase. تأكد من الاتصال بالإنترنت وأعد تحميل الصفحة.'; return; }
+    if (!firebaseReady || !auth) { status.textContent = 'تعذر تسجيل الدخول حاليًا. حاول مجددًا.'; return; }
     const data = validate(); if (!data) return;
-    const { n, pw } = data; loginBtn.disabled = createBtn.disabled = true; status.textContent = 'جارٍ الاتصال بـ Firebase…';
+    const { n, pw } = data; loginBtn.disabled = createBtn.disabled = true; status.textContent = 'جارٍ المتابعة…';
     try {
       const email = usernameEmail(n);
       const credential = mode === 'login'
@@ -416,12 +416,12 @@ function register() {
       await loadSignedInUser(credential.user, n, grade.value);
     } catch (e) {
       const code = e && e.code;
-      if (mode === 'login' && ['auth/user-not-found', 'auth/invalid-credential'].includes(code)) status.textContent = 'الحساب غير موجود أو بيانات الدخول غير صحيحة. لو أول مرة، اضغط إنشاء حساب جديد.';
-      else if (mode === 'login' && code === 'auth/wrong-password') status.textContent = 'كلمة المرور غير صحيحة.';
+      if (mode === 'login' && ['auth/user-not-found', 'auth/invalid-credential'].includes(code)) status.textContent = 'تعذر تسجيل الدخول. تحقق من بياناتك أو أنشئ حسابًا جديدًا.';
+      else if (mode === 'login' && code === 'auth/wrong-password') status.textContent = 'تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجددًا.';
       else if (mode === 'create' && code === 'auth/email-already-in-use') status.textContent = 'اسم المستخدم مستخدم بالفعل. جرّب تسجيل الدخول.';
       else if (code === 'auth/weak-password') status.textContent = 'اختار كلمة مرور أقوى من 6 أحرف.';
       else if (code === 'auth/network-request-failed') status.textContent = 'مفيش اتصال بالإنترنت. جرّب تاني.';
-      else status.textContent = 'حصل خطأ: ' + (e.message || 'راجع إعدادات Firebase Authentication وRules.');
+      else status.textContent = 'تعذر إكمال العملية حاليًا. حاول مجددًا.';
     } finally { loginBtn.disabled = createBtn.disabled = false; }
   };
   loginBtn.onclick = () => run('login'); createBtn.onclick = () => run('create');
@@ -429,11 +429,11 @@ function register() {
   password.onkeydown = e => { if (e.key === 'Enter') run('login'); };
   return el('div', { className: 'box' },
     el('h2', { textContent: 'حسابك الشخصي' }),
-    el('p', { textContent: 'كل طالب له حساب مستقل. استخدم نفس اسم المستخدم وكلمة المرور على أي جهاز.' }),
+    el('p', { textContent: 'سجّل الدخول للوصول إلى ملفك ومنهجك.' }),
     username, password, el('small', { textContent: 'الصف الدراسي (يُستخدم عند إنشاء حساب جديد)' }), grade,
     loginBtn, createBtn, status,
     el('button', { textContent: 'تلخيص درس على الجهاز دون حساب', onclick: () => { tab = 'guestAI'; draw(); } }),
-    el('small', { textContent: 'كلمة المرور تُدار بواسطة Firebase Authentication ولا تُحفظ داخل قاعدة البيانات.' })
+    
   );
 }
 
@@ -596,15 +596,15 @@ function formatFunctionError(e) {
   const rawCode = String(e?.code || '');
   const code = rawCode.replace(/^functions\//, '');
   const detail = String(e?.message || '').trim();
-  if (code === 'not-found') return 'دالة summarizeLesson مش منشورة على Firebase في europe-west1.';
+  if (code === 'not-found') return 'خدمة التلخيص غير متاحة حاليًا.';
   if (code === 'unauthenticated') return 'لازم تسجل دخولك الأول قبل استخدام المساعد.';
-  if (code === 'invalid-argument') return 'بيانات الدرس غير مكتملة: ' + (detail || 'راجع الصف والمادة واسم الدرس.');
+  if (code === 'invalid-argument') return 'راجع الصف والمادة واسم الدرس.';
   if (code === 'resource-exhausted') return 'تم تجاوز حد الطلبات المسموح حاليًا، جرّب بعد شوية.';
   if (code === 'deadline-exceeded') return 'توليد الملخص أخد وقت أطول من المسموح، جرّب درس أقصر أو أعد المحاولة.';
-  if (code === 'failed-precondition') return 'إعدادات السيرفر أو مفتاح الـ AI ناقصة: ' + (detail || 'راجع متغيرات البيئة في Firebase Functions.');
-  if (code === 'internal') return 'تعذر تنفيذ دالة التلخيص في Firebase. تحقق من نشر الدالة وسجلات تشغيلها.';
+  if (code === 'failed-precondition') return 'خدمة التلخيص غير متاحة حاليًا. حاول لاحقًا.';
+  if (code === 'internal') return 'تعذر إعداد الملخص. حاول مجددًا.';
   if (code === 'unavailable') return 'خدمة التلخيص غير متاحة حاليًا. حاول مجددًا لاحقًا.';
-  return 'مقدرتش أجهز الملخص' + (code ? ' [' + code + ']' : '') + ': ' + (detail || 'حاول تاني بعد شوية.');
+  return 'تعذر إعداد الملخص. حاول مجددًا.';
 }
 
 function studyBuddy() {
@@ -655,7 +655,7 @@ function studyBuddy() {
       lessonSummaryError = '';
       } catch (e) {
         lessonSummaryError = e?.code ? formatFunctionError(e) :
-          (e?.message || 'تعذر توليد الملخص. حاول مجددًا.');
+          'تعذر توليد الملخص. حاول مجددًا.';
     } finally { lessonSummaryBusy = false; draw(); }
   };
   return el('section', { className: 'box ai-study-card' },
@@ -719,7 +719,7 @@ function refreshSocial() {
   onlineRef = database.ref('online');
   const onError = () => {
     const list = $('talk');
-    if (list) list.textContent = 'تعذر تحديث الشات. راجع الاتصال وصلاحيات Firebase.';
+    if (list) list.textContent = 'تعذر تحديث الشات حاليًا. حاول مجددًا.';
   };
   chatListener = snap => {
     const c = snap.val() || {};
@@ -792,9 +792,9 @@ function talk() {
     try {
       const message = { name: me.name, text, at: Date.now(), uid }, photo = await chatPhoto();
       try { await database.ref('chat').push(photo ? { ...message, photo } : message); }
-      catch (e) { if (!photo) throw e; await database.ref('chat').push(message); warn.textContent = 'الرسالة اتبعتت من غير الصورة. راجع قواعد Firebase.'; }
+      catch (e) { if (!photo) throw e; await database.ref('chat').push(message); warn.textContent = 'تم إرسال الرسالة بدون الصورة.'; }
       tdraft = inp.value = '';
-    } catch (e) { warn.textContent = 'الرسالة ما اتبعتتش. راجع الصلاحيات.'; }
+    } catch (e) { warn.textContent = 'تعذر إرسال الرسالة. حاول مجددًا.'; }
   };
   inp.onkeydown = e => { if (e.key === 'Enter') send(); };
   return el('div', { className: 'box' }, el('h2', { textContent: 'شات عام لكل المستخدمين' }), people, warn, list, el('div', { className: 'row' }, inp, el('button', { textContent: 'ابعت', onclick: send })));
@@ -947,7 +947,7 @@ function profilePage() {
   box.append(heading, preview, el('label', {}, el('span', { textContent: 'صورة البروفايل' }), photo),
     el('label', {}, el('span', { textContent: 'اسم العرض' }), name), bioInput,
     el('button', { className: 'go', textContent: 'حفظ الملف الشخصي', onclick: () => { me.name = name.value.trim() || me.username; me.bio = bioInput.value; save(); draw(); } }),
-    el('small', { textContent: 'الصورة والاسم والنبذة محفوظة في حسابك السحابي وتظهر على أجهزتك.' }));
+    el('small', { textContent: 'تظهر صورتك واسمك ونبذتك في ملفك الشخصي.' }));
   return box;
 }
 
@@ -1007,7 +1007,7 @@ function draw() {
 const bootTimeout = setTimeout(() => {
   if (!authReady) {
     authReady = true;
-    if (!firebaseReady) msg = 'تعذر تحميل Firebase. تأكد من الاتصال بالإنترنت وأعد المحاولة.';
+    if (!firebaseReady) msg = 'تعذر بدء التطبيق. تحقق من اتصالك وحاول مجددًا.';
     draw();
   }
 }, 3500);
@@ -1024,7 +1024,7 @@ if (auth) {
         console.error('loadSignedInUser error:', e);
         stopSocial();
       uid = null; me = null;
-        msg = 'تعذر تحميل بيانات حسابك من السحابة.';
+        msg = 'تعذر تحميل حسابك حاليًا. حاول مجددًا.';
         draw();
       }
     } else {
@@ -1036,7 +1036,7 @@ if (auth) {
 } else {
   clearTimeout(bootTimeout);
   authReady = true;
-  msg = 'تعذر تحميل مكتبة Firebase.';
+  msg = 'تعذر بدء التطبيق. حاول مجددًا.';
   draw();
 }
 
