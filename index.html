@@ -508,7 +508,30 @@ function keepOnline(){
   ref.onDisconnect().remove().catch(()=>{});beat();refreshSocial();
   socialTimer=setInterval(()=>{beat();refreshSocial()},15000);
 }
-function fill(list){list.replaceChildren(...talks.map(m=>el('p',{style:'overflow-wrap:anywhere;border-bottom:2px dashed var(--i)'},el('b',{textContent:String(m.name||'طالب').slice(0,20)+': '}),String(m.text||'').slice(0,200))));if(!talks.length)list.textContent='لسه مفيش رسايل. ابدأ إنت.'}
+// نسخة صغيرة من الصورة (64×64) عشان الرسايل ما تبقاش تقيلة
+function chatPhoto(){
+  return new Promise(done=>{
+    if(!me.profilePhoto)return done('');
+    const img=new Image();
+    img.onload=()=>{
+      const c=document.createElement('canvas');c.width=c.height=64;
+      const side=Math.min(img.width,img.height);
+      c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,64,64);
+      done(c.toDataURL('image/jpeg',.7));
+    };
+    img.onerror=()=>done('');
+    img.src=me.profilePhoto;
+  });
+}
+
+function chatAvatar(m){
+  const style='flex:0 0 40px;width:40px;height:40px;border-radius:50%;object-fit:cover;text-align:center;font-size:1.6rem';
+  return typeof m.photo==='string'&&m.photo.startsWith('data:image/')
+    ?el('img',{src:m.photo,alt:'',style})
+    :el('span',{textContent:'👤',style});
+}
+
+function fill(list){list.replaceChildren(...talks.map(m=>el('div',{style:'display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:2px dashed var(--i)'},chatAvatar(m),el('p',{style:'margin:0;min-width:0;overflow-wrap:anywhere'},el('b',{textContent:String(m.name||'طالب').slice(0,20)+': '}),String(m.text||'').slice(0,200)))));if(!talks.length)list.textContent='لسه مفيش رسايل. ابدأ إنت.'}
 function talk(){
   const people=el('p',{id:'online',textContent:'أونلاين: '+(onlineUsers.map(x=>x.name).join('، ')||'مفيش حد ظاهر دلوقتي')});
   const list=el('div',{id:'talk'});fill(list);
@@ -517,7 +540,13 @@ function talk(){
   const send=async()=>{
     const text=inp.value.trim();if(!text)return;
     if(/https?:|www\.|@|[0-9٠-٩]{7,}/i.test(text)){warn.textContent='ممنوع اللينكات والأرقام والحسابات في الشات.';return}
-    try{await database.ref('chat').push({name:me.name,text,at:Date.now(),uid});tdraft=inp.value='';refreshSocial()}
+    try{
+      const message={name:me.name,text,at:Date.now(),uid},photo=await chatPhoto();
+      // لو قواعد Firebase رفضت الصورة، الرسالة تتبعت من غيرها
+      try{await database.ref('chat').push(photo?{...message,photo}:message)}
+      catch(e){if(!photo)throw e;await database.ref('chat').push(message);warn.textContent='الرسالة اتبعتت من غير الصورة. راجع قواعد Firebase.'}
+      tdraft=inp.value='';refreshSocial()
+    }
     catch(e){warn.textContent='الرسالة ما اتبعتتش. راجع الصلاحيات.'}
   };
   inp.onkeydown=e=>{if(e.key==='Enter')send()};
