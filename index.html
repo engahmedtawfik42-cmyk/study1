@@ -642,25 +642,64 @@ function chat() {
 }
 
 let talks = [], onlineUsers = [], socialTimer = null, tdraft = '';
-async function refreshSocial() {
-  if (!uid || !database) return;
-  try {
-    const [cs, os] = await Promise.all([database.ref('chat').limitToLast(50).once('value'), database.ref('online').once('value')]);
-    const c = cs.val() || {}, o = os.val() || {}, now = Date.now();
-    talks = Object.entries(c).map(([id, v]) => ({ ...v, id })).sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-50);
-    onlineUsers = Object.entries(o).map(([id, v]) => ({ ...v, id })).filter(v => Number.isFinite(Number(v.at)) && now - Number(v.at) < 45000);
-    const l = $('talk'); if (l && me) fill(l); const q = $('online'); if (q) q.textContent = 'أونلاين: ' + (onlineUsers.map(x => x.name).join('، ') || 'مفيش حد ظاهر دلوقتي');
-  } catch (e) { msg = 'الشات مش متاح. راجع Rules قاعدة البيانات.'; }
+let chatListener = null, onlineListener = null, chatQuery = null, onlineRef = null, presenceRef = null;
+let onlineSnapshot = {};
+
+function paintSocial() {
+  const list = $('talk'); if (list && me) fill(list);
+  const people = $('online');
+  if (people) people.textContent = 'أونلاين: ' + (onlineUsers.map(x => x.name).join('، ') || 'مفيش حد ظاهر دلوقتي');
+}
+
+function updateOnline() {
+  const now = Date.now() + clockOffset;
+  onlineUsers = Object.entries(onlineSnapshot).map(([id, v]) => ({ ...v, id }))
+    .filter(v => Number.isFinite(Number(v.at)) && now - Number(v.at) < 45000);
+  const people = $('online');
+  if (people) people.textContent = 'أونلاين: ' + (onlineUsers.map(x => x.name).join('، ') || 'مفيش حد ظاهر دلوقتي');
+}
+
+function refreshSocial() {
+  if (!uid || !database || chatListener) return;
+  chatQuery = database.ref('chat').limitToLast(50);
+  onlineRef = database.ref('online');
+  const onError = () => {
+    const list = $('talk');
+    if (list) list.textContent = 'تعذر تحديث الشات. راجع الاتصال وصلاحيات Firebase.';
+  };
+  chatListener = snap => {
+    const c = snap.val() || {};
+    talks = Object.entries(c).map(([id, v]) => ({ ...v, id }))
+      .sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-50);
+    paintSocial();
+  };
+  onlineListener = snap => { onlineSnapshot = snap.val() || {}; updateOnline(); };
+  chatQuery.on('value', chatListener, onError);
+  onlineRef.on('value', onlineListener, onError);
+}
+
+function stopSocial() {
+  if (socialTimer) clearInterval(socialTimer);
+  socialTimer = null;
+  if (chatQuery && chatListener) chatQuery.off('value', chatListener);
+  if (onlineRef && onlineListener) onlineRef.off('value', onlineListener);
+  if (presenceRef) presenceRef.remove().catch(() => {});
+  chatQuery = onlineRef = presenceRef = chatListener = onlineListener = null;
+  talks = []; onlineUsers = []; onlineSnapshot = {}; tdraft = '';
 }
 
 function keepOnline() {
   if (!me || !uid || !database || socialTimer) return;
-  const ref = database.ref('online/' + uid);
-  const beat = () => ref.set({ name: me.name, at: Date.now() }).catch(() => {});
-  ref.onDisconnect().remove().catch(() => {}); beat(); refreshSocial();
-  socialTimer = setInterval(() => { beat(); refreshSocial(); }, 15000);
+  presenceRef = database.ref('online/' + uid);
+  const ref = presenceRef;
+  const beat = () => {
+    if (me) ref.set({ name: me.name, at: firebase.database.ServerValue.TIMESTAMP }).catch(() => {});
+    updateOnline();
+  };
+  ref.onDisconnect().remove().catch(() => {});
+  beat(); refreshSocial();
+  socialTimer = setInterval(beat, 15000);
 }
-
 function chatPhoto() {
   return new Promise(done => {
     if (!me.profilePhoto) return done('');
@@ -700,7 +739,7 @@ function talk() {
       const message = { name: me.name, text, at: Date.now(), uid }, photo = await chatPhoto();
       try { await database.ref('chat').push(photo ? { ...message, photo } : message); }
       catch (e) { if (!photo) throw e; await database.ref('chat').push(message); warn.textContent = 'الرسالة اتبعتت من غير الصورة. راجع قواعد Firebase.'; }
-      tdraft = inp.value = ''; refreshSocial();
+      tdraft = inp.value = '';
     } catch (e) { warn.textContent = 'الرسالة ما اتبعتتش. راجع الصلاحيات.'; }
   };
   inp.onkeydown = e => { if (e.key === 'Enter') send(); };
@@ -893,8 +932,7 @@ function draw() {
     el('small', { textContent: me.bio || 'ملفك الشخصي' })),
     el('nav', {}, t('study', 'المنهج'), t('plan', 'الجدول'), t('tools', 'أدواتي'), t('profile', 'ملفي الشخصي'), t('board', 'الليدر بورد أونلاين'), t('talk', 'الشات العام'), t('studyBuddy', 'AI Study Buddy'), ...(ai ? [t('chat', 'شات AI')] : []),
       el('button', { textContent: 'خروج', onclick: async () => {
-        if (socialTimer) { clearInterval(socialTimer); socialTimer = null; }
-        if (uid && database) database.ref('online/' + uid).remove().catch(() => {});
+        stopSocial();
         try { if (auth) await auth.signOut(); } catch (e) {}
         me = null; uid = null; tab = 'study'; draw();
       } })),
@@ -930,11 +968,13 @@ if (auth) {
         await loadSignedInUser(user);
       } catch (e) {
         console.error('loadSignedInUser error:', e);
-        uid = null; me = null;
+        stopSocial();
+      uid = null; me = null;
         msg = 'تعذر تحميل بيانات حسابك من السحابة.';
         draw();
       }
     } else {
+      stopSocial();
       uid = null; me = null;
       draw();
     }
