@@ -149,6 +149,65 @@ small{color:var(--muted)}
 .public-profile::backdrop{background:#0008}
 .public-profile img,.public-profile div>span{margin:auto}
 .public-profile p{white-space:pre-wrap}
+
+/* Keep the study layout within the phone viewport in RTL. */
+@media (max-width: 759px) {
+  html { width:100%; max-width:100%; overflow-x:clip; padding:0; }
+  body { width:100%; max-width:100%; margin:0; overflow-x:clip;
+    padding-top:env(safe-area-inset-top, 0px);
+    padding-bottom:env(safe-area-inset-bottom, 0px); }
+  main { width:100%; max-width:100%; min-width:0; margin:0;
+    padding:12px max(12px, env(safe-area-inset-right, 0px)) 24px max(12px, env(safe-area-inset-left, 0px)); }
+  #app, #app > *, .box, details, .row, label { min-width:0; max-width:100%; }
+  #app { width:100%; display:block; }
+  header { width:100%; max-width:100%; }
+  .box, details { width:100%; overflow-wrap:anywhere; }
+  #app > nav { position:static; display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:6px; width:100%; padding:7px; overflow:visible; }
+  #app > nav button { width:100%; min-width:0; min-height:42px; white-space:normal;
+    overflow-wrap:anywhere; padding:7px 5px; font-size:.9rem; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; }
+  .row > *, label > * { min-width:0; max-width:100%; }
+  #app .box input:not([type=checkbox]), #app .box select, #app textarea {
+    max-width:100%; min-width:0; }
+  #app label:has(input[type=checkbox]) { flex-direction:row; align-items:center; }
+  #app input[type=checkbox] { width:21px; height:21px; flex:0 0 21px; }
+  #app img, #app svg, #app video, #app canvas { max-width:100%; }
+  #app p, #app h1, #app h2, #app li, #app small { overflow-wrap:anywhere; }
+  #app li { flex-wrap:wrap; }
+  .person-actions { max-width:100%; }
+  #pomodoro.timer-expanded { width:100%; max-width:100%; margin:0; }
+  #pomodoro.timer-expanded .row { width:100%; }
+  #pomodoro.timer-expanded .row button { min-width:0; }
+}
+@media (min-width:480px) and (max-width:759px) {
+  #app > nav { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+
+
+/* Desktop navigation and tools layout */
+@media (min-width:760px) {
+  main { width:min(100% - 48px,1180px); }
+  #app > nav { top:8px; justify-content:center; gap:6px; padding:6px;
+    border-radius:14px; box-shadow:0 3px 12px #0002; }
+  #app > nav button { flex:0 1 auto; min-width:0; min-height:38px;
+    padding:7px 12px; font-size:.94rem; border-radius:10px; }
+  #app > div.tools-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:16px; align-items:stretch; }
+  #app > div.tools-grid > .box { margin:0; min-width:0; width:100%; }
+  #app > div.tools-grid > #pomodoro { grid-column:1 / -1; }
+  #app > div.tools-grid:has(> #pomodoro) > .box:last-child { grid-column:auto; }
+  #app > div.tools-grid > .box:not(#pomodoro) { padding:20px; }
+  #app > div.tools-grid > .box h2 { margin:0 0 12px; }
+  #app > div.tools-grid textarea { display:block; margin-bottom:10px; }
+  #app > div.tools-grid > .box > small { margin-inline-start:8px; }
+  #app > div.tools-grid > #pomodoro.timer-expanded { width:100vw; height:100dvh; }
+  #app > div.tools-grid > .box { scroll-margin-top:80px; }
+}
+@media (min-width:760px) and (max-width:950px) {
+  #app > nav button { padding:6px 9px; font-size:.86rem; }
+}
+
 </style>
 </head>
 <body>
@@ -958,7 +1017,7 @@ function toolsPage() {
     el('progress', { max: 100, value: points % 100 }),
     el('small', { textContent: 'فاضل ' + (100 - points % 100) + ' نقطة للمستوى التالي.' }),
     ...badges.map(([need, name]) => el('p', { textContent: (points >= need ? '🏅 ' : '🔒 ') + name + ' · ' + need + ' نقطة' })));
-  return el('div', {}, timer, taskBox, examBox, noteBox, progress);
+  return el('div', { className: 'tools-grid' }, timer, taskBox, examBox, noteBox, progress);
 }
 
 function profilePage() {
