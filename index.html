@@ -59,7 +59,6 @@ li{display:flex;justify-content:space-between;padding:7px 0;border-bottom:2px da
 
 /* ===== Study Time responsive visual refresh ===== */
 :root{--muted:var(--i);--line:var(--i);--soft:var(--c)}
-/* العنوان فوق الخانة، عشان الكلام ما ينزلش حرف تحت حرف */
 #app label:not(:has(input[type=checkbox])){flex-direction:column;align-items:stretch}
 #app label:not(:has(input[type=checkbox]))>span{flex:none}
 #app .tips{grid-column:1/-1}
@@ -98,7 +97,6 @@ small{color:var(--muted)}
 #app p{overflow-wrap:anywhere}
 #app textarea{width:100%;max-width:100%;resize:vertical}
 #app img{max-width:100%}
-/* Subject list and study tools adapt to wide screens */
 @media(min-width:760px){
   main{padding-top:28px}
   #app>nav{justify-content:center}
@@ -134,6 +132,13 @@ small{color:var(--muted)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
+/* AI Study Buddy */
+.ai-study-card{border-top:4px solid var(--t)!important}
+.ai-study-result{white-space:pre-wrap;line-height:1.95;overflow-wrap:anywhere;background:color-mix(in srgb,var(--c) 75%,var(--t) 8%);border:1px dashed var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.ai-video-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.ai-video-links a{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:9px 12px;color:var(--i);text-decoration:none;background:var(--soft);font-weight:800}
+.ai-video-links a:hover{border-color:var(--t)}
+.ai-hint{font-size:.9rem;opacity:.8}
 </style>
 </head>
 <body>
@@ -168,7 +173,6 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const database = firebase.database();
-// فرق التوقيت عن السيرفر، عشان تغيير ساعة الموبايل ما ينفعش
 let clockOffset=0;
 database.ref('.info/serverTimeOffset').on('value',snap=>{clockOffset=Number(snap.val())||0});
 const core='عربي,إنجليزي';
@@ -189,7 +193,6 @@ S['تالتة ثانوي علمي رياضة']=core+',رياضيات,فيزيا�
 S['تالتة ثانوي أدبي']=core+',إحصاء,تاريخ,جغرافيا';
 ['أولى','تانية','تالتة'].forEach(y=>S[y+' WE']=core+',رياضيات,فيزياء,دراسات واقتصاد,مواد التخصص');
 
-// Al Azhar secondary tracks
 const azharCore='القرآن الكريم,التوحيد,التفسير,الحديث,الفقه,النحو,الصرف,البلاغة,الأدب وفنون الكتابة';
 S['أولى ثانوي أزهري / بكالوريا']=azharCore+',الثقافة الإسلامية,المنطق القديم,العلوم المتكاملة,التاريخ المصري,الرياضيات,الفلسفة والمنطق,اللغة الأجنبية الأولى,البرمجة والذكاء الاصطناعي,اللغة الأجنبية الثانية';
 ['الطب وعلوم الحياة','الهندسة وعلوم الحاسب','الآداب وإدارة الأعمال'].forEach(track=>{
@@ -256,7 +259,6 @@ const accountKey=n=>String(n||'').trim().toLocaleLowerCase();
 const cloudUserRef=()=>uid?database.ref('users/'+uid+'/profile'):null;
 let cloudSaveTimer=null,authReady=false;
 function usernameEmail(username){
-  // تحويل ثابت لاسم المستخدم إلى بريد داخلي لا يحتاج بريدًا حقيقيًا.
   const bytes=new TextEncoder().encode(accountKey(username));
   let binary='';bytes.forEach(b=>binary+=String.fromCharCode(b));
   const encoded=btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -291,7 +293,6 @@ async function loadSignedInUser(user,usernameHint='',gradeHint=''){
     me=cleanProfile(remote,remote.username||usernameHint||'طالب',gradeHint);
   }else{
     const username=usernameHint||'طالب';
-    // استيراد بيانات هذا المتصفح مرة واحدة إذا تطابق اسم الحساب.
     const legacy=legacyProfile(username);
     me=cleanProfile(legacy,username,gradeHint);
     await cloudUserRef().set(me);
@@ -371,14 +372,14 @@ auth.onAuthStateChanged(async user=>{
   }
 });
 
-const LESSON_WAIT=15*60*1000; // ربع ساعة بين كل درس والتاني
+const LESSON_WAIT=15*60*1000;
 
 function cheaterPopup(ms){
   const sec=Math.ceil(ms/1000),time=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
   $('cheater')?.remove();
   const close=el('button',{textContent:'خلاص آسف 😅',style:'font-size:1.4rem;padding:10px 26px;background:#fff;color:#17243a;border:0',onclick:()=>$('cheater').remove()});
   const pop=el('div',{id:'cheater',role:'alertdialog',style:'position:fixed;inset:0;z-index:100000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:rgba(10,12,18,.94);color:#fff'},
-    el('div',{textContent:'يا نصاب😂😂',style:'font-family:Lalezar,sans-serif;font-size:clamp(3.5rem,18vw,9rem);line-height:1.3'}),
+    el('div',{textContent:'يا نصاب 😂😂',style:'font-family:Lalezar,sans-serif;font-size:clamp(3.5rem,18vw,9rem);line-height:1.3'}),
     el('p',{textContent:'استنى '+time+' دقيقة قبل ما تعلّم على درس تاني',style:'font-size:1.2rem;margin:0'}),
     close);
   document.body.append(pop);
@@ -388,7 +389,6 @@ function cheaterPopup(ms){
 function toggleLesson(l,box){
   if(!box.checked){l.paid=true;l.d=false}
   else{
-    // درس اتحسب قبل كده: رجوعه ما يزودش نقط جديدة، فمش محتاج انتظار
     if(!l.paid){
       const now=Date.now()+clockOffset,wait=(Number(me.lastDone)||0)+LESSON_WAIT-now;
       if(wait>0){box.checked=false;cheaterPopup(wait);return}
@@ -432,7 +432,6 @@ function simple(n,h){
 }
 async function make(h){
   const n=left();
-  // احفظ إعدادات الجدول وعدد الدروس أولاً داخل ملف الحساب نفسه.
   me.hours=h;
   me.schedule=me.schedule&&typeof me.schedule==='object'?me.schedule:{};
   me.schedule.exam=me.exam;
@@ -472,6 +471,79 @@ function planner(){
   if(savedPlan)box.append(el('h2',{textContent:'جدولك المحفوظ'}),el('p',{textContent:savedPlan,style:'white-space:pre-wrap'}));
   return box;
 }
+
+let lessonSummary='',lessonSummaryError='',lessonSummaryBusy=false;
+let studyBuddyState={grade:'',subject:'',lesson:''},lessonSummaryMeta=null;
+function formatFunctionError(e){
+  const rawCode=String(e?.code||'');
+  const code=rawCode.replace(/^functions\//,'');
+  const detail=String(e?.message||'').trim();
+  if(code==='not-found')return 'دالة summarizeLesson مش منشورة على Firebase في europe-west1.';
+  if(code==='unauthenticated')return 'لازم تسجل دخولك الأول قبل استخدام المساعد.';
+  if(code==='invalid-argument')return 'بيانات الدرس غير مكتملة: '+(detail||'راجع الصف والمادة واسم الدرس.');
+  if(code==='resource-exhausted')return 'تم تجاوز حد الطلبات المسموح حاليًا، جرّب بعد شوية.';
+  if(code==='deadline-exceeded')return 'توليد الملخص أخد وقت أطول من المسموح، جرّب درس أقصر أو أعد المحاولة.';
+  if(code==='failed-precondition')return 'إعدادات السيرفر أو مفتاح الـ AI ناقصة: '+(detail||'راجع متغيرات البيئة في Firebase Functions.');
+  if(code==='internal')return 'خطأ داخلي في دالة summarizeLesson على السيرفر'+(detail&&detail.toLowerCase()!=='internal'?' ('+detail+')':' — راجع Functions Logs وAPI Key.');
+  return 'مقدرتش أجهز الملخص'+(code?' ['+code+']':'')+': '+(detail||'حاول تاني بعد شوية.');
+}
+function studyBuddy(){
+  const grades=Object.keys(S);
+  const selectedGrade=studyBuddyState.grade||me.grade;
+  const grade=el('select',{id:'ai-grade',onchange:()=>{studyBuddyState.grade=grade.value;studyBuddyState.subject='';refreshSubjects()}},...grades.map(g=>el('option',{value:g,textContent:g,selected:g===selectedGrade})));
+  const subject=el('select',{id:'ai-subject',onchange:()=>studyBuddyState.subject=subject.value});
+  const lesson=el('input',{id:'ai-lesson',placeholder:'مثال: قوانين نيوتن للحركة',maxLength:120,value:studyBuddyState.lesson||'',oninput:()=>studyBuddyState.lesson=lesson.value});
+  const status=el('p',{id:'ai-study-status',className:'ai-hint',textContent:lessonSummaryBusy?'المساعد بيجهز الملخص…':lessonSummaryError});
+  const result=el('div',{id:'ai-study-result',className:'ai-study-result',textContent:lessonSummary||'اختار الصف والمادة واكتب اسم الدرس، وسيب الباقي على المساعد ✨',hidden:!lessonSummary});
+  const links=el('div',{id:'ai-video-links',className:'ai-video-links'});
+  const refreshSubjects=()=>{
+    const arr=(S[grade.value]||core).split(',').map(x=>x.trim()).filter(Boolean);
+    const chosen=studyBuddyState.subject&&arr.includes(studyBuddyState.subject)?studyBuddyState.subject:arr[0];
+    subject.replaceChildren(...arr.map(x=>el('option',{value:x,textContent:x,selected:x===chosen})));
+    studyBuddyState.grade=grade.value;studyBuddyState.subject=chosen;
+  };
+  grade.onchange=refreshSubjects;refreshSubjects();
+  if(lessonSummary){
+    const meta=lessonSummaryMeta||{grade:grade.value,subject:subject.value,lesson:studyBuddyState.lesson};
+    const q=encodeURIComponent(`${meta.grade} ${meta.subject} ${meta.lesson} شرح الدرس`);
+    links.append(el('a',{href:'https://www.youtube.com/results?search_query='+q,target:'_blank',rel:'noopener noreferrer',textContent:'▶ فيديوهات شرح على YouTube'}));
+    links.append(el('a',{href:'https://www.google.com/search?tbm=vid&q='+q,target:'_blank',rel:'noopener noreferrer',textContent:'🎬 فيديوهات تعليمية إضافية'}));
+  }
+  const run=async()=>{
+    const g=grade.value.trim(),s=subject.value.trim(),l=lesson.value.trim();
+    studyBuddyState={grade:g,subject:s,lesson:l};
+    if(!g||!s||!l){status.textContent='اختار الصف والمادة واكتب اسم الدرس الأول.';return}
+    if(lessonSummaryBusy)return;
+    lessonSummaryBusy=true;lessonSummaryError='';lessonSummary='';draw();
+    try{
+      if(!auth.currentUser)throw {code:'functions/unauthenticated',message:'سجّل الدخول الأول عشان تستخدم مساعد المذاكرة.'};
+      const callable=firebase.app().functions('europe-west1').httpsCallable('summarizeLesson');
+      const response=await callable({grade:g,subject:s,lesson:l});
+      const payload=response&&typeof response.data==='object'?response.data:{};
+      const text=String(payload.summary??payload.text??'').trim();
+      if(!text)throw {code:'functions/internal',message:'السيرفر رجّع رد فاضي بدون ملخص.'};
+      lessonSummary=text;
+      lessonSummaryMeta={grade:g,subject:s,lesson:l};
+      me.lastAiStudy={grade:g,subject:s,lesson:l,at:Date.now()};save();
+      lessonSummaryError='';
+    }catch(e){
+      console.error('summarizeLesson error:',e);
+      lessonSummaryError=formatFunctionError(e);
+    }finally{lessonSummaryBusy=false;draw()}
+  };
+  const card=el('section',{className:'box ai-study-card'},
+    el('h2',{textContent:'🤖 AI Study Buddy'}),
+    el('p',{textContent:'مدرس مساعد يلخّص الدرس على قد صفك، ويجهزلك أسئلة وروابط فيديو للمراجعة.'}),
+    el('label',{},el('span',{textContent:'الصف الدراسي'}),grade),
+    el('label',{},el('span',{textContent:'المادة'}),subject),
+    el('label',{},el('span',{textContent:'اسم الدرس'}),lesson),
+    el('button',{className:'go',disabled:lessonSummaryBusy,textContent:lessonSummaryBusy?'بنحضّر الملخص…':'✨ لخّصلي الدرس',onclick:run}),
+    status,result,links,
+    el('small',{className:'ai-hint',textContent:'ملحوظة: روابط الفيديو بتفتح نتائج بحث بالصف والمادة والدرس؛ راجع مناسبة الفيديو للمنهج قبل المذاكرة.'})
+  );
+  return card;
+}
+
 const hist=[];let waiting=false,err='',draft='';
 function chat(){
   const bubble=m=>el('p',{textContent:m.content,style:`white-space:pre-wrap;border:2.5px solid var(--i);border-radius:14px;padding:8px 10px;margin-${m.role==='user'?'left':'right'}:36px`});
@@ -508,7 +580,6 @@ function keepOnline(){
   ref.onDisconnect().remove().catch(()=>{});beat();refreshSocial();
   socialTimer=setInterval(()=>{beat();refreshSocial()},15000);
 }
-// نسخة صغيرة من الصورة (64×64) عشان الرسايل ما تبقاش تقيلة
 function chatPhoto(){
   return new Promise(done=>{
     if(!me.profilePhoto)return done('');
@@ -542,7 +613,6 @@ function talk(){
     if(/https?:|www\.|@|[0-9٠-٩]{7,}/i.test(text)){warn.textContent='ممنوع اللينكات والأرقام والحسابات في الشات.';return}
     try{
       const message={name:me.name,text,at:Date.now(),uid},photo=await chatPhoto();
-      // لو قواعد Firebase رفضت الصورة، الرسالة تتبعت من غيرها
       try{await database.ref('chat').push(photo?{...message,photo}:message)}
       catch(e){if(!photo)throw e;await database.ref('chat').push(message);warn.textContent='الرسالة اتبعتت من غير الصورة. راجع قواعد Firebase.'}
       tdraft=inp.value='';refreshSocial()
@@ -552,7 +622,6 @@ function talk(){
   inp.onkeydown=e=>{if(e.key==='Enter')send()};
   return el('div',{className:'box'},el('h2',{textContent:'شات عام لكل المستخدمين'}),people,warn,list,el('div',{className:'row'},inp,el('button',{textContent:'ابعت',onclick:send})));
 }
-// Study tools
 const dateKey=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 const toolData=()=>{
   if(!me.tools)me.tools={};
@@ -626,7 +695,7 @@ function toolsPage(){
       if(startBtn)startBtn.textContent=c.running?'إيقاف مؤقت':'ابدأ';
       }}),
       el('button',{textContent:'إعادة',onclick:()=>{resetClock();updateFlipClock($('clock-display'),clockText(c.remaining));const b=$('pomodoro')?.querySelector('.row button:first-child');if(b)b.textContent='ابدأ';const n=$('clock-notice');if(n)n.textContent='كل جلسة مذاكرة مكتملة تضيف 5 نقاط.'}}),
-      el('button',{textContent:c.mode==='focus'?'استراحة':'مذاكرة',onclick:()=>{resetClock(c.mode==='focus'?'rest':'focus');updateFlipClock($('clock-display'),clockText(c.remaining));const b=$('pomodoro')?.querySelector('.row button:first-child');if(b)b.textContent='ابدأ';const label=$('pomodoro')?.querySelector('.clock-mode-label');if(label)label.textContent=c.mode==='focus'?'وقت المذاكرة':'وقت الاستراحة';}})),
+      el('button',{textContent:c.mode==='focus'?'استراحة':'مذاكرة',onclick:()=>{resetClock(c.mode==='focus'?'rest':'focus');updateFlipClock($('clock-display'),clockText(c.remaining));const b=$('pomodoro')?.querySelector('.row button:first-child');if(b)b.textContent='ابدأ';const label=$('pomodoro')?.querySelector('.clock-mode-label');if(label)label.textContent=c.mode==='focus'?'وقت المذاكرة':'وقت الاستراحة'}})),
     el('small',{id:'clock-notice',textContent:c.notice||'كل جلسة مذاكرة مكتملة تضيف 5 نقاط.'}));
   timer.id='pomodoro';
   updateFlipClock(timer.querySelector('#clock-display'),clockText(c.remaining));
@@ -660,7 +729,7 @@ function toolsPage(){
       t.exams.push({name:examName.value.trim(),date:examDate.value});save();draw()
     }}));
   const notes=el('textarea',{value:t.notes,placeholder:'اكتب ملاحظاتك هنا…',maxLength:20000,rows:7,style:'width:100%;font:inherit;background:var(--c);color:var(--i);border:2px solid var(--i);border-radius:12px;padding:8px'});
-  let noteTimer;notes.oninput=()=>{t.notes=notes.value;const account=uid;clearTimeout(noteTimer);noteTimer=setTimeout(()=>{if(me&&uid===account)save()},800)}; 
+  let noteTimer;notes.oninput=()=>{t.notes=notes.value;const account=uid;clearTimeout(noteTimer);noteTimer=setTimeout(()=>{if(me&&uid===account)save()},800)};
   const noteStatus=el('small',{textContent:'ملاحظاتك خاصة بحسابك.'});
   const noteBox=box('ملاحظاتي',notes,el('button',{textContent:'احفظ الملاحظات',onclick:()=>{t.notes=notes.value;save();noteStatus.textContent='تم طلب حفظ الملاحظات.'}}),noteStatus);
   const lessons=Object.values(me.lessons).flat(),done=lessons.filter(l=>l.d).length;
@@ -698,7 +767,6 @@ function profilePage(){
   return box;
 }
 
-// لكل صفحة: آية، اسم السورة ورقم الآية، ونصايح
 const TIPS={
   study:['وَقُل رَّبِّ زِدْنِي عِلْمًا','طه: 114',['ابدأ بأصعب درس وانت لسه فايق.','بعد الدرس اقفل الكتاب وقول اللي فهمته بكلامك.','ما تعلّمش على الدرس إلا لما تخلصه بجد.']],
   plan:['وَأَن لَّيْسَ لِلْإِنسَانِ إِلَّا مَا سَعَىٰ','النجم: 39',['حط جدول على قد طاقتك عشان تكمل عليه.','قسّم المادة الكبيرة على أيام.','سيب يوم في الأسبوع للمراجعة.']],
@@ -724,9 +792,9 @@ function draw(){
   const t=(k,n)=>el('button',{textContent:n,className:tab===k?'on':'',onclick:()=>{tab=k;draw()}});
   const avatar=me.profilePhoto?el('img',{src:me.profilePhoto,alt:'الصورة الشخصية',style:'width:48px;height:48px;object-fit:cover;border-radius:50%;border:2px solid var(--i)'}):el('span',{textContent:'👤',style:'font-size:2rem'});
   a.append(el('div',{className:'box'},
-    el('div',{className:'row'},avatar,el('div',{style:'flex:1'},el('h2',{textContent:`أهلا ${me.name}، معاك ${score()} نقطة`}),el('small',{textContent:me.grade+'، كل درس تخلصه بـ10 نقط'}))),
+    el('div',{className:'row'},avatar,el('div',{style:'flex:1'},el('h2',{textContent:`أهلا ${me.name}، معاك ${score()} نقطة`}),el('small',{textContent:me.grade+'، كل درس تخلصه بـ10 نقط'})),
     el('small',{textContent:me.bio||'ملفك الشخصي'})),
-    el('nav',{},t('study','المنهج'),t('plan','الجدول'),t('tools','أدواتي'),t('profile','ملفي الشخصي'),t('board','الليدر بورد أونلاين'),t('talk','الشات العام'),...(ai?[t('chat','شات AI')]:[]),
+    el('nav',{},t('study','المنهج'),t('plan','الجدول'),t('tools','أدواتي'),t('profile','ملفي الشخصي'),t('board','الليدر بورد أونلاين'),t('talk','الشات العام'),t('studyBuddy','AI Study Buddy'),...(ai?[t('chat','شات AI')]:[]),
       el('button',{textContent:'خروج',onclick:async()=>{if(socialTimer){clearInterval(socialTimer);socialTimer=null}if(uid)database.ref('online/'+uid).remove().catch(()=>{});try{await auth.signOut()}catch(e){}me=null;uid=null;tab='study';draw()}})),
     el('p',{textContent:msg}));
   if(me.exam)a.append(el('h2',{textContent:left()>0?`فاضل ${left()} يوم على الامتحان`:'معاد الامتحان جه، بالتوفيق'}));
@@ -736,19 +804,13 @@ function draw(){
   else if(tab==='tools')a.append(toolsPage());
   else if(tab==='profile')a.append(profilePage());
   else if(tab==='chat')a.append(chat());
-  else if(tab==='talk')a.append(talk());
+  else if(tab==='studyBuddy')a.append(studyBuddy());
   else a.append(subjectSettings(),...subjectsFor().map(subject));
   a.append(tipsBox());
 }
 (async()=>{
   if(window.claude){try{const sm=await window.claude.use('sample');if(sm)ai=sm}catch(e){}}
   if(authReady)draw();
-})();;</script>
+})();</script>
 </body>
 </html>
-
-
-
-
-
-
