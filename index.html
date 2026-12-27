@@ -417,6 +417,7 @@ function register() {
     el('p', { textContent: 'كل طالب له حساب مستقل. استخدم نفس اسم المستخدم وكلمة المرور على أي جهاز.' }),
     username, password, el('small', { textContent: 'الصف الدراسي (يُستخدم عند إنشاء حساب جديد)' }), grade,
     loginBtn, createBtn, status,
+    el('button', { textContent: 'تلخيص درس على الجهاز دون حساب', onclick: () => { tab = 'guestAI'; draw(); } }),
     el('small', { textContent: 'كلمة المرور تُدار بواسطة Firebase Authentication ولا تُحفظ داخل قاعدة البيانات.' })
   );
 }
@@ -527,6 +528,19 @@ function planner() {
 }
 
 let lessonSummary = '', lessonSummaryError = '', lessonSummaryBusy = false;
+let localStudyEngine = null;
+async function getLocalStudyEngine() {
+  if (localStudyEngine) return localStudyEngine;
+  if (!navigator.gpu) throw new Error('المتصفح لا يدعم WebGPU. جرّب Chrome أو Edge على جهاز يدعمه.');
+  const webllm = await import('https://esm.run/@mlc-ai/web-llm@0.2.89');
+  localStudyEngine = await webllm.CreateMLCEngine('Qwen2.5-1.5B-Instruct-q4f32_1-MLC', {
+    initProgressCallback: report => {
+      const status = $('ai-study-status');
+      if (status) status.textContent = 'تحميل نموذج AI على الجهاز… ' + Math.round((report.progress || 0) * 100) + '%';
+    }
+  });
+  return localStudyEngine;
+}
 let studyBuddyState = { grade: '', subject: '', lesson: '' }, lessonSummaryMeta = null;
 
 function formatFunctionError(e) {
@@ -546,7 +560,7 @@ function formatFunctionError(e) {
 
 function studyBuddy() {
   const grades = Object.keys(S);
-  const selectedGrade = studyBuddyState.grade || me.grade;
+  const selectedGrade = studyBuddyState.grade || me?.grade || Object.keys(S)[0];
   const grade = el('select', { id: 'ai-grade', onchange: () => { studyBuddyState.grade = grade.value; studyBuddyState.subject = ''; refreshSubjects(); } }, ...grades.map(g => el('option', { value: g, textContent: g, selected: g === selectedGrade })));
   const subject = el('select', { id: 'ai-subject', onchange: () => studyBuddyState.subject = subject.value });
   const lesson = el('input', { id: 'ai-lesson', placeholder: 'مثال: قوانين نيوتن للحركة', maxLength: 120, value: studyBuddyState.lesson || '', oninput: () => studyBuddyState.lesson = lesson.value });
@@ -573,16 +587,22 @@ function studyBuddy() {
     if (lessonSummaryBusy) return;
     lessonSummaryBusy = true; lessonSummaryError = ''; lessonSummary = ''; draw();
     try {
-        if (!auth?.currentUser || !window.firebase?.functions) {
-          throw new Error('سجّل الدخول وتأكد من اتصال Firebase.');
-        }
-        const summarize = firebase.app().functions('europe-west1').httpsCallable('summarizeLesson', { timeout: 60000 });
-        const response = await summarize({ grade: g, subject: s, lesson: l });
-        const text = String(response.data?.summary || '').trim();
+        const engine = await getLocalStudyEngine();
+        const currentStatus = $('ai-study-status');
+        if (currentStatus) currentStatus.textContent = 'جارٍ إعداد الملخص على الجهاز…';
+        const response = await engine.chat.completions.create({
+          messages: [
+            { role: 'system', content: 'أنت مدرس مساعد. اكتب بالعربية ملخصًا تعليميًا للدرس يشمل الأفكار والقواعد الأساسية ومثالًا وأسئلة بإجاباتها. وضح حدود معرفتك بالمنهج.' },
+            { role: 'user', content: 'الصف: ' + g + '، المادة: ' + s + '، الدرس: ' + l }
+          ],
+          temperature: 0.3,
+          max_tokens: 900
+        });
+        const text = String(response.choices?.[0]?.message?.content || '').trim();
       if (!text) throw { code: 'functions/internal', message: 'السيرفر رجّع رد فاضي بدون ملخص.' };
       lessonSummary = text;
       lessonSummaryMeta = { grade: g, subject: s, lesson: l };
-      me.lastAiStudy = { grade: g, subject: s, lesson: l, at: Date.now() }; save();
+      if (me) { me.lastAiStudy = { grade: g, subject: s, lesson: l, at: Date.now() }; save(); }
       lessonSummaryError = '';
       } catch (e) {
         lessonSummaryError = e?.code ? formatFunctionError(e) :
@@ -591,6 +611,7 @@ function studyBuddy() {
   };
   return el('section', { className: 'box ai-study-card' },
     el('h2', { textContent: '🤖 AI Study Buddy' }),
+      el('small', { textContent: 'يعمل نموذج AI على جهازك عبر WebGPU. أول استخدام يتطلب تنزيل النموذج عبر الإنترنت وقد يستغرق وقتًا طويلًا.' }),
     el('p', { textContent: 'مدرس مساعد يلخّص الدرس على قد صفك، ويجهزلك أسئلة وروابط فيديو للمراجعة.' }),
     el('label', {}, el('span', { textContent: 'الصف الدراسي' }), grade),
     el('label', {}, el('span', { textContent: 'المادة' }), subject),
@@ -859,7 +880,12 @@ function tipsBox() {
 function draw() {
   const a = $('app'); if (!a) return;
   a.textContent = '';
-  if (!me) { a.append(register()); return; }
+  if (!me) {
+    if (tab === 'guestAI') {
+      a.append(el('button', { textContent: 'رجوع', onclick: () => { tab = 'study'; draw(); } }), studyBuddy());
+    } else a.append(register());
+    return;
+  }
   const t = (k, n) => el('button', { textContent: n, className: tab === k ? 'on' : '', onclick: () => { tab = k; draw(); } });
   const avatar = me.profilePhoto ? el('img', { src: me.profilePhoto, alt: 'الصورة الشخصية', style: 'width:48px;height:48px;object-fit:cover;border-radius:50%;border:2px solid var(--i)' }) : el('span', { textContent: '👤', style: 'font-size:2rem' });
   a.append(el('div', { className: 'box' },
