@@ -209,6 +209,39 @@ small{color:var(--muted)}
 }
 
 </style>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<meta name="theme-color" content="#bc9b7c">
+<script>
+let studyInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); studyInstallPrompt = event; });
+window.addEventListener('appinstalled', () => {
+  studyInstallPrompt = null;
+  const button = document.getElementById('install-study');
+  if (button) button.hidden = true;
+});
+window.addEventListener('DOMContentLoaded', () => {
+  const button = document.getElementById('install-study');
+  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) button.hidden = true;
+  button.addEventListener('click', async () => {
+    if (studyInstallPrompt) {
+      const prompt = studyInstallPrompt; studyInstallPrompt = null;
+      try { await prompt.prompt(); await prompt.userChoice; } catch (_) {}
+    } else if (location.protocol === 'file:' || !window.isSecureContext) {
+      alert('افتح الموقع من رابط HTTPS لتفعيل التثبيت.');
+    } else {
+      alert('من قائمة المتصفح اختر تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية. على iPhone استخدم مشاركة ثم إضافة إلى الشاشة الرئيسية.');
+    }
+  });
+  if ('serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+});
+</script>
+<style>
+#install-study { display:flex; align-items:center; justify-content:center; gap:8px; margin:0 auto 14px; padding:8px 16px; }
+#install-study[hidden] { display:none; }
+</style>
 </head>
 <body>
 <main>
@@ -222,6 +255,7 @@ small{color:var(--muted)}
 <path d="M52 69q7-7 15-1M35 87l-3 9M70 83l4 11" fill="none"/></svg>
 <h1>تايم</h1>
 </header>
+<button id="install-study" type="button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13v6h18v-6M12 3v11m-4-4 4 4 4-4"/></svg><span>تثبيت دراسة تايم</span></button>
 <div id="app">بنحمّل…</div>
 </main>
 <script>
